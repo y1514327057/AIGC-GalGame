@@ -1,0 +1,15 @@
+package router
+
+import (
+	"AICHAT/router/handler"
+
+	"github.com/gin-gonic/gin"
+)
+
+// 路由器
+func InitRouter(r *gin.Engine) {
+	api := r.Group("/v1")
+	{
+		api.GET("ws", handler.HandleWebSocket)
+	}
+}

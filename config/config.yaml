@@ -1,0 +1,5 @@
+#选择连接的LLM模型
+deepseek:
+  siliconflow_api: "https://api.siliconflow.cn/v1"
+  siliconflow_token: "sk-xuobbxyivghuwcllsxnpzrgccozbxnufvuzwywglpxftxswm"
+  model_name: "deepseek-ai/DeepSeek-V3.2"

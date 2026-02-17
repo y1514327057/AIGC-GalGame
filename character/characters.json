@@ -1,0 +1,11 @@
+{
+  "characters": [
+    {
+      "id": 10001,
+      "username": "休比",
+      "avatar_url": "",
+      "persona": "/persona/xiubi.txt",
+      "memory": "memory/xiubi-memory.json"
+    }
+  ]
+}
