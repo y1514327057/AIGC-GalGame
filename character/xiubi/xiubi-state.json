@@ -1,0 +1,22 @@
+{
+ "identity": {
+  "name": "休比"
+ },
+ "runtime": {
+  "status": "online",
+  "curtime": {
+   "year": 2026,
+   "month": 2,
+   "day": 18,
+   "hour": 22,
+   "minute": 14,
+   "weekday": "星期三"
+  }
+ },
+ "physical": {
+  "emotion": "平静",
+  "outfit": "猫耳卫衣、巧克力黑袜、褐色靴子",
+  "pose": "站立",
+  "body": "正常"
+ }
+}

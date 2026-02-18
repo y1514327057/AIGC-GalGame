@@ -18,7 +18,7 @@ func main() {
 	}
 	//Init Character
 	if err := character.InitCharacterConfig(); err != nil {
-		log.Fatal("INIT CHARACTER FAILED:%v", err)
+		log.Fatalf("INIT CHARACTER FAILED:%v", err)
 	}
 	r := gin.Default()
 	router.InitRouter(r)

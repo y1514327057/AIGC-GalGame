@@ -2,10 +2,12 @@
   "characters": [
     {
       "id": 10001,
-      "username": "休比",
+      "filename": "xiubi",
+      "username": "休比·多拉",
       "avatar_url": "",
-      "persona": "/persona/xiubi.txt",
-      "memory": "memory/xiubi-memory.json"
+      "persona": "xiubi.txt",
+      "memory": "xiubi-memory.json",
+      "state": "xiubi-state.json"
     }
   ]
 }

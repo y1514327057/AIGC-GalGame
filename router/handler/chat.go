@@ -3,7 +3,9 @@ package handler
 import (
 	"AICHAT/llm"
 	"context"
+	"fmt"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -18,6 +20,14 @@ var upgrader = websocket.Upgrader{
 }
 
 func HandleWebSocket(c *gin.Context) {
+	charIdStr := c.Query("charId")
+	charId, err := strconv.Atoi(charIdStr)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"msg": "Invalidate Character Id",
+		})
+		return
+	}
 	//进行连接升级
 	conn, err := upgrader.Upgrade(c.Writer, c.Request, nil)
 	if err != nil {
@@ -37,21 +47,24 @@ func HandleWebSocket(c *gin.Context) {
 		println("Received:", string(message))
 		userMsg := string(message)
 		//LLM处理消息
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		defer cancel()
-		resp, err := llm.GetChatResponse(ctx, userMsg)
-		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{
-				"msg": "LLM Generate Message Response Failed",
-			})
-		}
-		if resp != "" {
-			if err := conn.WriteMessage(websocket.TextMessage, []byte(resp)); err != nil {
-				c.JSON(http.StatusInternalServerError, gin.H{
-					"msg": "Write To WS Failed",
-				})
-				return
+		//通过一个作用域确保cancel立即执行
+		err = func() error {
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			resp, err := llm.GetChatResponse(ctx, charId, userMsg)
+			if err != nil {
+				return err
 			}
+			if resp != "" {
+				if err := conn.WriteMessage(websocket.TextMessage, []byte(resp)); err != nil {
+					return err
+				}
+			}
+			return nil
+		}()
+		if err != nil {
+			errMsg := fmt.Sprintf(`{"error": "LLM_ERROR", "detail": "%v"}`, err)
+			_ = conn.WriteMessage(websocket.TextMessage, []byte(errMsg))
 		}
 	}
 }
