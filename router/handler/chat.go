@@ -2,10 +2,11 @@ package handler
 
 import (
 	"AICHAT/llm"
+	"AICHAT/model"
 	"context"
-	"fmt"
+	"encoding/json"
+	"log"
 	"net/http"
-	"strconv"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -20,14 +21,6 @@ var upgrader = websocket.Upgrader{
 }
 
 func HandleWebSocket(c *gin.Context) {
-	charIdStr := c.Query("charId")
-	charId, err := strconv.Atoi(charIdStr)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{
-			"msg": "Invalidate Character Id",
-		})
-		return
-	}
 	//进行连接升级
 	conn, err := upgrader.Upgrade(c.Writer, c.Request, nil)
 	if err != nil {
@@ -42,29 +35,51 @@ func HandleWebSocket(c *gin.Context) {
 		//读取消息
 		_, message, err := conn.ReadMessage()
 		if err != nil {
+			log.Println("ReadMessage error:", err)
 			break
 		}
-		println("Received:", string(message))
-		userMsg := string(message)
+
+		var req model.WSRequest
+		if err := json.Unmarshal(message, &req); err != nil {
+			log.Printf("Unmarshal Json Content Failed:%v", err)
+			continue
+		}
+
 		//LLM处理消息
 		//通过一个作用域确保cancel立即执行
-		err = func() error {
-			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-			defer cancel()
-			resp, err := llm.GetChatResponse(ctx, charId, userMsg)
-			if err != nil {
-				return err
-			}
-			if resp != "" {
-				if err := conn.WriteMessage(websocket.TextMessage, []byte(resp)); err != nil {
-					return err
-				}
-			}
-			return nil
-		}()
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		resp, err := llm.GetChatResponse(ctx, req.AiId, req.Content)
+		cancel()
 		if err != nil {
-			errMsg := fmt.Sprintf(`{"error": "LLM_ERROR", "detail": "%v"}`, err)
-			_ = conn.WriteMessage(websocket.TextMessage, []byte(errMsg))
+			errResp := model.WSResponse{
+				UserId: req.UserId,
+				AiId:   req.AiId,
+				Error:  err.Error(),
+			}
+			bytes, err := json.Marshal(errResp)
+			if err != nil {
+				log.Panicf("Marshal errResp Failed")
+				return
+			}
+			if err = conn.WriteMessage(websocket.TextMessage, bytes); err != nil {
+				log.Printf("WriteMessage errResponse Failed")
+				return
+			}
+			continue
+		}
+		response := model.WSResponse{
+			UserId:  resp.UserId,
+			AiId:    resp.AiId,
+			Content: resp.Content,
+		}
+		bytes, err := json.Marshal(response)
+		if err != nil {
+			log.Println("Marshal response error:", err)
+			continue
+		}
+		if err := conn.WriteMessage(websocket.TextMessage, bytes); err != nil {
+			log.Println("WriteMessage error:", err)
+			break
 		}
 	}
 }

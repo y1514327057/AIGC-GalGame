@@ -41,14 +41,14 @@ func getClient() *openai.Client {
 	return apiClient
 }
 
-func GetChatResponse(ctx context.Context, charID int, userMsg string) (string, error) {
+func GetChatResponse(ctx context.Context, charID int, userMsg string) (model.WSResponse, error) {
 	cfg := config.Cfg.LLM
 	client := getClient()
 	//读取记忆
 	var memory []openai.ChatCompletionMessage
 	char, ok := character.Characters[charID]
 	if !ok {
-		return "", fmt.Errorf("character %d not found", charID)
+		return model.WSResponse{}, fmt.Errorf("character %d not found", charID)
 	}
 	//解析记忆
 	memoryPath := "character/" + char.FileName + "/" + char.Memory
@@ -56,7 +56,7 @@ func GetChatResponse(ctx context.Context, charID int, userMsg string) (string, e
 	if err == nil && len(memoryByte) > 0 {
 		err := json.Unmarshal(memoryByte, &memory)
 		if err != nil {
-			return "", fmt.Errorf("Unmarshal Memory Failed:%d", charID)
+			return model.WSResponse{}, fmt.Errorf("Unmarshal Memory Failed:%d", charID)
 		}
 	}
 	// fmt.Printf("memory Path:%v", memoryPath)
@@ -68,7 +68,7 @@ func GetChatResponse(ctx context.Context, charID int, userMsg string) (string, e
 	stateByte, err := os.ReadFile(statePath)
 	if err == nil && len(stateByte) > 0 {
 		if err := json.Unmarshal(stateByte, &currentState); err != nil {
-			return "", fmt.Errorf("Unmarshal State Failed:%d", charID)
+			return model.WSResponse{}, fmt.Errorf("Unmarshal State Failed:%d", charID)
 		}
 	} else {
 		//用默认状态
@@ -112,15 +112,22 @@ func GetChatResponse(ctx context.Context, charID int, userMsg string) (string, e
 		},
 	)
 	if err != nil {
-		return "", err
+		return model.WSResponse{}, err
 	}
 	//更新记忆
 	//更新状态
+	//这里aiContent就是string类型
 	aiContent := resp.Choices[0].Message.Content
 	if err := UpdateMemoryAndState(charID, userMsg, aiContent); err != nil {
 		fmt.Printf("警告: 数据更新失败: %v\n", err)
 	}
-	return aiContent, nil
+	//构建WSResponse
+	wsResp := model.WSResponse{
+		UserId:  0,
+		AiId:    charID,
+		Content: aiContent,
+	}
+	return wsResp, nil
 }
 
 func UpdateMemoryAndState(charID int, userMsg string, aiRawMsg string) error {
