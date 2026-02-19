@@ -8,6 +8,24 @@
       "persona": "xiubi.txt",
       "memory": "xiubi-memory.json",
       "state": "xiubi-state.json"
+    },
+    {
+      "id": 10002,
+      "filename": "lingdiningning",
+      "username": "凌地宁宁",
+      "avatar_url": "",
+      "persona": "lingdiningning.txt",
+      "memory": "lingdiningning-memory.json",
+      "state": "lingdiningning-state.json"
+    },
+    {
+      "id": 10003,
+      "filename": "feiai",
+      "username": "妃爱",
+      "avatar_url": "",
+      "persona": "feiai.txt",
+      "memory": "feiai-memory.json",
+      "state": "feiai-state.json"
     }
   ]
 }

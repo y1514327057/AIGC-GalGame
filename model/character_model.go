@@ -1,5 +1,6 @@
 package model
 
+// 人物
 type Character struct {
 	ID             int    `json:"id"`
 	FileName       string `json:"filename"`

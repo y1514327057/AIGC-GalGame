@@ -46,9 +46,8 @@ func HandleWebSocket(c *gin.Context) {
 		}
 
 		//LLM处理消息
-		//通过一个作用域确保cancel立即执行
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		resp, err := llm.GetChatResponse(ctx, req.AiId, req.Content)
+		resp, err := llm.GetChatResponse(ctx, req)
 		cancel()
 		if err != nil {
 			errResp := model.WSResponse{

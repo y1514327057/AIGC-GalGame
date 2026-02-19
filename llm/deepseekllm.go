@@ -41,9 +41,11 @@ func getClient() *openai.Client {
 	return apiClient
 }
 
-func GetChatResponse(ctx context.Context, charID int, userMsg string) (model.WSResponse, error) {
+func GetChatResponse(ctx context.Context, req model.WSRequest) (model.WSResponse, error) {
 	cfg := config.Cfg.LLM
 	client := getClient()
+	charID := req.AiId
+	userMsg := req.Content
 	//读取记忆
 	var memory []openai.ChatCompletionMessage
 	char, ok := character.Characters[charID]

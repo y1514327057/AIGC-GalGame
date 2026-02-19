@@ -1,5 +1,6 @@
 package model
 
+// AI返回的格式
 type DeepSeekResponse struct {
 	Text    string `json:"text"`
 	Emotion string `json:"emotion"`

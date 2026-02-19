@@ -1,6 +1,9 @@
 package model
 
-//做状态机
+import "time"
+
+// 状态机
+// 当前角色状态
 type CurrentState struct {
 	Identity IdentityState `json:"identity"`
 	Runtime  RuntimeState  `json:"runtime"`
@@ -30,18 +33,31 @@ type PhysicalState struct {
 }
 
 func DefaultState(name string) CurrentState {
+	now := time.Now()
 	return CurrentState{
 		Identity: IdentityState{
 			Name: name,
 		},
 		Runtime: RuntimeState{
 			Status: "online",
+			CurTime: TimeStruct{
+				Year:    now.Year(),
+				Month:   int(now.Month()), // time.Month 是个枚举，需要转为 int
+				Day:     now.Day(),
+				Hour:    now.Hour(),
+				Minute:  now.Minute(),
+				WeekDay: getChineseWeekDay(now.Weekday()), // 获取星期几的英文名称
+			},
 		},
 		Physical: PhysicalState{
 			Emotion: "calm",
 			Outfit:  "无",
 			Pose:    "站立",
-			Body:    "机体运行稳定，核心温度 36.5℃",
+			Body:    "温度 36.5℃",
 		},
 	}
+}
+func getChineseWeekDay(d time.Weekday) string {
+	weeks := []string{"星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"}
+	return weeks[d]
 }

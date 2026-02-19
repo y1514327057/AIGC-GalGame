@@ -10,6 +10,9 @@ import (
 func InitRouter(r *gin.Engine) {
 	api := r.Group("/v1")
 	{
+		//WS连接
 		api.GET("ws", handler.HandleWebSocket)
+		//获取好友列表
+		api.GET("/friends", handler.GetFriends)
 	}
 }
