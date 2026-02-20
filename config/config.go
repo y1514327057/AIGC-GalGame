@@ -11,9 +11,13 @@ type DeepSeekLLM struct {
 	SiliconflowToken string `mapstructure:"siliconflow_token"`
 	ModelName        string `mapstructure:"model_name"`
 }
+type OllamaLLM struct {
+	Url string `mapstructure:"url"`
+}
 
 type Config struct {
-	LLM DeepSeekLLM `mapstructure:"deepseek"`
+	LLM    DeepSeekLLM `mapstructure:"deepseek"`
+	Ollama OllamaLLM   `mapstructure:"ollama"`
 }
 
 var Cfg *Config

@@ -3,3 +3,7 @@ deepseek:
   siliconflow_api: "https://api.siliconflow.cn/v1"
   siliconflow_token: "sk-xuobbxyivghuwcllsxnpzrgccozbxnufvuzwywglpxftxswm"
   model_name: "deepseek-ai/DeepSeek-V3.2"
+
+#本地Ollama模型
+ollama:
+  url: "http://localhost:11434"

@@ -4,9 +4,12 @@ import (
 	"AICHAT/character"
 	"AICHAT/config"
 	"AICHAT/model"
+	"AICHAT/ollama"
+	"AICHAT/utils"
 	"context"
 	"encoding/json"
 	"fmt"
+	"log"
 	"os"
 	"strings"
 	"sync"
@@ -42,6 +45,14 @@ func getClient() *openai.Client {
 	return apiClient
 }
 
+const CycleSize = 30
+
+// 为了确保休比的性格和长期记忆不被海量的聊天记录淹没，建议采用**“三明治”布局**：
+// 方案：将核心约束（性格+状态）重复或后置
+
+// 最前部： 放置长期记忆总结（作为背景知识）。
+// 中间部： 放置聊天历史（限制在最近 15-20 条）。
+// 最后部（UserMsg 之前）： 再次强调性格核心和当前状态。
 func GetChatResponse(ctx context.Context, req model.WSRequest) (model.WSResponse, error) {
 	cfg := config.Cfg.LLM
 	client := getClient()
@@ -64,6 +75,11 @@ func GetChatResponse(ctx context.Context, req model.WSRequest) (model.WSResponse
 			return model.WSResponse{}, fmt.Errorf("unmarshal Memory Failed:%d", charID)
 		}
 	}
+	//memory进行切分只取近期消息
+	if len(memory) > CycleSize {
+		start := len(memory) - CycleSize
+		memory = memory[start:]
+	}
 	// fmt.Printf("memory Path:%v", memoryPath)
 	// fmt.Printf("memory Length:%v", len(memoryByte))
 	// fmt.Printf("memory:%v", string(memoryByte))
@@ -84,34 +100,56 @@ func GetChatResponse(ctx context.Context, req model.WSRequest) (model.WSResponse
 	// fmt.Printf("state Length:%v", len(stateByte))
 	// fmt.Printf("state:%v", string(stateByte))
 	statePrompt := BuildStatePrompt(currentState)
-	//构造Message
-	messages := []openai.ChatCompletionMessage{
-		{Role: openai.ChatMessageRoleSystem, Content: char.PersonaContent}, // 性格
+	//查询向量库历史记忆
+	longPrompt := ""
+	queryVec, err := ollama.GetEmbedding(userMsg)
+	if err == nil {
+		summary, score := utils.SelectFromVector(charID, char.FileName, req.Type, queryVec)
+		if summary != "" {
+			log.Printf("检索到相关记忆 (Score: %.2f): %s", score, summary)
+			longPrompt = fmt.Sprintf("【你之前的记忆片段】：%s", summary)
+		}
 	}
-	//构建LLM可识别的聊天记录
+	//构造Message
+	//1.人物性格
+	messages := []openai.ChatCompletionMessage{
+		{Role: openai.ChatMessageRoleSystem, Content: char.PersonaContent},
+	}
+	//2.背景知识
+	if longPrompt != "" {
+		messages = append(messages, openai.ChatCompletionMessage{
+			Role:    openai.ChatMessageRoleSystem,
+			Content: longPrompt,
+		})
+	}
+	//3.近期记忆
 	for _, m := range memory {
 		messages = append(messages, openai.ChatCompletionMessage{
 			Role:    m.Role,
 			Content: m.Content,
 		})
 	}
+	//4.状态格式
 	messages = append(messages, openai.ChatCompletionMessage{
 		Role:    openai.ChatMessageRoleSystem,
 		Content: statePrompt,
 	})
+	//5.输出格式
 	messages = append(messages, openai.ChatCompletionMessage{
 		Role: openai.ChatMessageRoleSystem, Content: SystemFormat,
 	})
-	messages = append(messages, openai.ChatCompletionMessage{
-		Role:    openai.ChatMessageRoleUser,
-		Content: userMsg,
-	})
-	//当前系统时间
+	//6.系统时间
 	timePrompt := BuildTimePrompt()
 	messages = append(messages, openai.ChatCompletionMessage{
 		Role:    openai.ChatMessageRoleSystem,
 		Content: timePrompt,
 	})
+	//7.用户输入
+	messages = append(messages, openai.ChatCompletionMessage{
+		Role:    openai.ChatMessageRoleUser,
+		Content: userMsg,
+	})
+
 	resp, err := client.CreateChatCompletion(
 		ctx,
 		openai.ChatCompletionRequest{
@@ -126,10 +164,9 @@ func GetChatResponse(ctx context.Context, req model.WSRequest) (model.WSResponse
 	if err != nil {
 		return model.WSResponse{}, err
 	}
-	//更新记忆
-	//更新状态
 	//这里aiContent就是string类型
 	aiContent := resp.Choices[0].Message.Content
+	//更新记忆&状态
 	if err := UpdateMemoryAndState(charID, userMsg, aiContent, chatType); err != nil {
 		fmt.Printf("警告: 数据更新失败: %v\n", err)
 	}
@@ -207,11 +244,17 @@ func UpdateMemoryAndState(charID int, userMsg string, aiRawMsg string, chatType 
 		TimeStamp: now + 1,
 	})
 	//本地存50--->不够再放向量库
-	if len(memory) > 50 {
+	if len(memory) > CycleSize {
 		//TODO 压缩--->存储
-		//踢出之前
-		//做向量化存储
-		memory = memory[len(memory)-50:]
+		log.Print("短期记忆触发向量化阈值,进行向量化存储")
+		oldestBatch := memory[:CycleSize]
+		//为了避免当前对话回复
+		go func(history []model.MemoryMessage) {
+			err := ollama.SaveSummaryToVectorDB(char.ID, history)
+			if err != nil {
+				log.Printf("长期记忆同步失败: %v", err)
+			}
+		}(oldestBatch)
 	}
 	newMemoryByte, err := json.MarshalIndent(memory, "", "  ")
 	if err := os.WriteFile(memoryPath, newMemoryByte, 0644); err != nil {
