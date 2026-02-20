@@ -12,5 +12,4 @@ type WSResponse struct {
 	AiId    int    `json:"ai_id"`
 	Content string `json:"content"`
 	Error   string `json:"error,omitempty"`
-	Type    string `json:"type"`
 }

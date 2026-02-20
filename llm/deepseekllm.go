@@ -10,6 +10,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/sashabaranov/go-openai"
 )
@@ -46,31 +47,34 @@ func GetChatResponse(ctx context.Context, req model.WSRequest) (model.WSResponse
 	client := getClient()
 	charID := req.AiId
 	userMsg := req.Content
-	//读取记忆
-	var memory []openai.ChatCompletionMessage
+	chatType := req.Type //story || one2one
 	char, ok := character.Characters[charID]
 	if !ok {
 		return model.WSResponse{}, fmt.Errorf("character %d not found", charID)
 	}
+	//读取记忆
+	var memory []model.MemoryMessage
 	//解析记忆
-	memoryPath := "character/" + char.FileName + "/" + char.Memory
+	//character/xiubi/xiubi-memory-one2one
+	memoryPath := fmt.Sprintf("character/%s/%s-memory-%s.json", char.FileName, char.FileName, req.Type)
 	memoryByte, err := os.ReadFile(memoryPath)
 	if err == nil && len(memoryByte) > 0 {
 		err := json.Unmarshal(memoryByte, &memory)
 		if err != nil {
-			return model.WSResponse{}, fmt.Errorf("Unmarshal Memory Failed:%d", charID)
+			return model.WSResponse{}, fmt.Errorf("unmarshal Memory Failed:%d", charID)
 		}
 	}
 	// fmt.Printf("memory Path:%v", memoryPath)
 	// fmt.Printf("memory Length:%v", len(memoryByte))
 	// fmt.Printf("memory:%v", string(memoryByte))
 	//读取状态
-	statePath := "character/" + char.FileName + "/" + char.State
+	//character/xiubi/xiubi-state-one2one
+	statePath := fmt.Sprintf("character/%s/%s-state-%s.json", char.FileName, char.FileName, req.Type)
 	var currentState model.CurrentState
 	stateByte, err := os.ReadFile(statePath)
 	if err == nil && len(stateByte) > 0 {
 		if err := json.Unmarshal(stateByte, &currentState); err != nil {
-			return model.WSResponse{}, fmt.Errorf("Unmarshal State Failed:%d", charID)
+			return model.WSResponse{}, fmt.Errorf("unmarshal State Failed:%d", charID)
 		}
 	} else {
 		//用默认状态
@@ -84,7 +88,13 @@ func GetChatResponse(ctx context.Context, req model.WSRequest) (model.WSResponse
 	messages := []openai.ChatCompletionMessage{
 		{Role: openai.ChatMessageRoleSystem, Content: char.PersonaContent}, // 性格
 	}
-	messages = append(messages, memory...)
+	//构建LLM可识别的聊天记录
+	for _, m := range memory {
+		messages = append(messages, openai.ChatCompletionMessage{
+			Role:    m.Role,
+			Content: m.Content,
+		})
+	}
 	messages = append(messages, openai.ChatCompletionMessage{
 		Role:    openai.ChatMessageRoleSystem,
 		Content: statePrompt,
@@ -120,7 +130,7 @@ func GetChatResponse(ctx context.Context, req model.WSRequest) (model.WSResponse
 	//更新状态
 	//这里aiContent就是string类型
 	aiContent := resp.Choices[0].Message.Content
-	if err := UpdateMemoryAndState(charID, userMsg, aiContent); err != nil {
+	if err := UpdateMemoryAndState(charID, userMsg, aiContent, chatType); err != nil {
 		fmt.Printf("警告: 数据更新失败: %v\n", err)
 	}
 	//构建WSResponse
@@ -132,7 +142,7 @@ func GetChatResponse(ctx context.Context, req model.WSRequest) (model.WSResponse
 	return wsResp, nil
 }
 
-func UpdateMemoryAndState(charID int, userMsg string, aiRawMsg string) error {
+func UpdateMemoryAndState(charID int, userMsg string, aiRawMsg string, chatType string) error {
 	start := strings.Index(aiRawMsg, "{")
 	end := strings.LastIndex(aiRawMsg, "}")
 	if start == -1 || end == -1 {
@@ -147,7 +157,7 @@ func UpdateMemoryAndState(charID int, userMsg string, aiRawMsg string) error {
 	if err := json.Unmarshal([]byte(fixedJSON), &aiResp); err != nil {
 		return fmt.Errorf("解析AI JSON失败: %v", err)
 	}
-	statePath := "character/" + char.FileName + "/" + char.State
+	statePath := fmt.Sprintf("character/%s/%s-state-%s.json", char.FileName, char.FileName, chatType)
 	var currentState model.CurrentState
 	stateByte, _ := os.ReadFile(statePath)
 	if err := json.Unmarshal(stateByte, &currentState); err != nil {
@@ -165,12 +175,13 @@ func UpdateMemoryAndState(charID int, userMsg string, aiRawMsg string) error {
 		return fmt.Errorf("写回文件失败:%v", err)
 	}
 	//4R 2W 1X
-	os.WriteFile(statePath, newStateByte, 0644)
-
+	if err := os.WriteFile(statePath, newStateByte, 0644); err != nil {
+		return fmt.Errorf("写回状态失败:%v", err)
+	}
 	//----------------------------
 	//Memory
-	memoryPath := "character/" + char.FileName + "/" + char.Memory
-	var memory []openai.ChatCompletionMessage
+	memoryPath := fmt.Sprintf("character/%s/%s-memory-%s.json", char.FileName, char.FileName, chatType)
+	var memory []model.MemoryMessage
 	memoryByte, err := os.ReadFile(memoryPath)
 	if err != nil {
 		return fmt.Errorf("读取文件失败")
@@ -181,19 +192,26 @@ func UpdateMemoryAndState(charID int, userMsg string, aiRawMsg string) error {
 		}
 	}
 	//存入user内容
-	memory = append(memory, openai.ChatCompletionMessage{
-		Role:    openai.ChatMessageRoleUser,
-		Content: userMsg,
+	now := time.Now().Unix()
+	memory = append(memory, model.MemoryMessage{
+		Role:      openai.ChatMessageRoleUser,
+		Content:   userMsg,
+		Type:      chatType,
+		TimeStamp: now,
 	})
 	//存储assistant内容
-	memory = append(memory, openai.ChatCompletionMessage{
-		Role:    openai.ChatMessageRoleAssistant,
-		Content: aiRawMsg,
+	memory = append(memory, model.MemoryMessage{
+		Role:      openai.ChatMessageRoleAssistant,
+		Content:   aiResp.Text,
+		Type:      chatType,
+		TimeStamp: now + 1,
 	})
-	if len(memory) > 30 {
+	//本地存50--->不够再放向量库
+	if len(memory) > 50 {
 		//TODO 压缩--->存储
+		//踢出之前
 		//做向量化存储
-		memory = memory[len(memory)-20:]
+		memory = memory[len(memory)-50:]
 	}
 	newMemoryByte, err := json.MarshalIndent(memory, "", "  ")
 	if err := os.WriteFile(memoryPath, newMemoryByte, 0644); err != nil {

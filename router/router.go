@@ -14,5 +14,7 @@ func InitRouter(r *gin.Engine) {
 		api.GET("ws", handler.HandleWebSocket)
 		//获取好友列表
 		api.GET("/friends", handler.GetFriends)
+		//获取历史聊天记录--首屏加载
+		api.GET("/history", handler.GetHistoryChat)
 	}
 }

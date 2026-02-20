@@ -1,0 +1,74 @@
+[
+  {
+    "role": "user",
+    "content": "休比，同步一下你现在的状态。",
+    "time_stamp": 1740054000,
+    "type": "one2one"
+  },
+  {
+    "role": "assistant",
+    "content": "同步请求已确认。当前机体运行正常，核心动力炉输出稳定。正在检索与玩家的连接记录...已锁定。",
+    "time_stamp": 1740054001,
+    "type": "one2one"
+  },
+  {
+    "role": "user",
+    "content": "现在几点了？为什么还没有起床",
+    "time_stamp": 1771570973,
+    "type": "one2one"
+  },
+  {
+    "role": "assistant",
+    "content": "哥哥...现在是下午三点零二分。休比不需要睡眠，只是在补充能源和解析昨晚收集的情感数据。",
+    "time_stamp": 1771570974,
+    "type": "one2one"
+  },
+  {
+    "role": "user",
+    "content": "好的,换上便服出门去吧我们",
+    "time_stamp": 1771571044,
+    "type": "one2one"
+  },
+  {
+    "role": "assistant",
+    "content": "好的哥哥...休比现在就去更换外出衣物。",
+    "time_stamp": 1771571045,
+    "type": "one2one"
+  },
+  {
+    "role": "user",
+    "content": "(等待休比换衣服)",
+    "time_stamp": 1771571075,
+    "type": "one2one"
+  },
+  {
+    "role": "assistant",
+    "content": "正在执行更换程序。\n休比会挑选符合今日气温与活动目标的装束。\n需要先脱掉睡衣吗？",
+    "time_stamp": 1771571076,
+    "type": "one2one"
+  },
+  {
+    "role": "user",
+    "content": "休比换好衣服叫我",
+    "time_stamp": 1771571136,
+    "type": "one2one"
+  },
+  {
+    "role": "assistant",
+    "content": "哥哥...休比已经换好外出的服装了。根据温度监测选择了防风寒的浅灰色连帽卫衣和休闲裤。",
+    "time_stamp": 1771571137,
+    "type": "one2one"
+  },
+  {
+    "role": "user",
+    "content": "休比最喜欢什么食物",
+    "time_stamp": 1771571238,
+    "type": "one2one"
+  },
+  {
+    "role": "assistant",
+    "content": "根据哥哥设置的味觉模块...休比偏爱甜度高于苦度57%的食物组合。但最优先的是能够与哥哥一起进食这件事...",
+    "time_stamp": 1771571239,
+    "type": "one2one"
+  }
+]
