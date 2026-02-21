@@ -45,7 +45,8 @@ func getClient() *openai.Client {
 	return apiClient
 }
 
-const CycleSize = 30
+const CycleSize = 30 //15轮一巡
+const Threshold = 50 //阈值50,留20条做缓冲
 
 // 为了确保休比的性格和长期记忆不被海量的聊天记录淹没，建议采用**“三明治”布局**：
 // 方案：将核心约束（性格+状态）重复或后置
@@ -243,18 +244,32 @@ func UpdateMemoryAndState(charID int, userMsg string, aiRawMsg string, chatType 
 		Type:      chatType,
 		TimeStamp: now + 1,
 	})
-	//本地存50--->不够再放向量库
-	if len(memory) > CycleSize {
+	//为了保证历史完整性+模型上下文连贯性
+	//一份保证永久的历史记录,一份保证切割不会出现幽灵记忆
+	//采用双记忆路线
+	//full&&active
+	if len(memory) >= Threshold {
 		//TODO 压缩--->存储
 		log.Print("短期记忆触发向量化阈值,进行向量化存储")
-		oldestBatch := memory[:CycleSize]
-		//为了避免当前对话回复
-		go func(history []model.MemoryMessage) {
-			err := ollama.SaveSummaryToVectorDB(char.ID, history)
-			if err != nil {
+		//这里截取会有内存泄露风险
+		//底层引用仍然是那个指针,直到运行完成才会GC
+		oldestBatch := make([]model.MemoryMessage, CycleSize)
+		copy(oldestBatch, memory[:CycleSize])
+		go func(h []model.MemoryMessage, aiId int, chatType string) {
+			if err := utils.AppendToFullHistory(aiId, chatType, h); err != nil {
+				log.Printf("完整历史同步失败: %v", err)
+			}
+			if err := ollama.SaveSummaryToVectorDB(aiId, h); err != nil {
 				log.Printf("长期记忆同步失败: %v", err)
 			}
-		}(oldestBatch)
+		}(oldestBatch, charID, chatType)
+		//memory切割
+		//手动置空，帮助 GC 尽早回收这部分引用的对象
+		for i := 0; i < CycleSize; i++ {
+			memory[i] = model.MemoryMessage{}
+		}
+		memory = memory[CycleSize:]
+		log.Printf("记忆切割完成,剩余memory:%d", len(memory))
 	}
 	newMemoryByte, err := json.MarshalIndent(memory, "", "  ")
 	if err := os.WriteFile(memoryPath, newMemoryByte, 0644); err != nil {
