@@ -6,4 +6,4 @@ deepseek:
 
 #本地Ollama模型
 ollama:
-  url: "http://localhost:11434"
+  url: "http://127.0.0.1:11434"

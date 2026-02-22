@@ -4,6 +4,7 @@ import (
 	"AICHAT/character"
 	"AICHAT/config"
 	"AICHAT/llm"
+	"AICHAT/ollama"
 	"AICHAT/router"
 	"log"
 
@@ -16,6 +17,8 @@ func main() {
 	if err := llm.InitSystemFormat(); err != nil {
 		log.Fatalf("INIT LLM FAILED: %v", err)
 	}
+	//Init Ollama
+	ollama.OllamaInit()
 	//Init Character
 	if err := character.InitCharacterConfig(); err != nil {
 		log.Fatalf("INIT CHARACTER FAILED:%v", err)

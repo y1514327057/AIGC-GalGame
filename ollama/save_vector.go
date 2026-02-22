@@ -10,20 +10,16 @@ import (
 )
 
 // 15轮对话为一轮
-func SaveSummaryToVectorDB(aiId int, history []model.MemoryMessage) error {
+func SaveSummaryToVectorDB(aiId int, summaryText string, startTime int64, endTime int64, chatType string) error {
 	var vm model.VectorMemory
 	vm.AiId = aiId
-	vm.StartTime = history[0].TimeStamp
-	vm.EndTime = history[len(history)-1].TimeStamp
+	vm.StartTime = startTime
+	vm.EndTime = endTime
 	vm.FileName = character.Characters[aiId].FileName
-	//调用模型去生成总结
-	summaryText, err := GetLocalChatSummary(history)
-	if err != nil {
-		return fmt.Errorf("生成总结失败: %v", err)
-	}
+	vm.Type = chatType
 	vm.Summary = summaryText
 	vector, err := GetEmbedding(summaryText)
-	if err != nil {
+	if err != nil || len(vector) == 0 {
 		return fmt.Errorf("生成向量失败: %v", err)
 	}
 	vm.Vector = vector

@@ -45,8 +45,17 @@ func getClient() *openai.Client {
 	return apiClient
 }
 
-const CycleSize = 30 //15轮一巡
-const Threshold = 50 //阈值50,留20条做缓冲
+const (
+	CycleSize = 40 // 20轮一巡
+	Threshold = 60 //阈值60,留20条做缓冲
+	SmallSize = 8  // 每8条一小结
+	BigSize   = 5  // 满5个小结一大结
+)
+
+type MemoryEngine struct {
+	SmallClusters [][]model.MemoryMessage // 存放待总结的小块
+	Summaries     []string                // 存放已经生成的小总结
+}
 
 // 为了确保休比的性格和长期记忆不被海量的聊天记录淹没，建议采用**“三明治”布局**：
 // 方案：将核心约束（性格+状态）重复或后置
@@ -207,6 +216,7 @@ func UpdateMemoryAndState(charID int, userMsg string, aiRawMsg string, chatType 
 	currentState.Physical.Pose = aiResp.Pose
 	currentState.Physical.Body = aiResp.Body
 	currentState.Runtime.CurTime = aiResp.Time
+
 	//更新写回文件
 	newStateByte, err := json.MarshalIndent(currentState, "", " ")
 	if err != nil {
@@ -249,26 +259,18 @@ func UpdateMemoryAndState(charID int, userMsg string, aiRawMsg string, chatType 
 	//采用双记忆路线
 	//full&&active
 	if len(memory) >= Threshold {
-		//TODO 压缩--->存储
 		log.Print("短期记忆触发向量化阈值,进行向量化存储")
 		//这里截取会有内存泄露风险
 		//底层引用仍然是那个指针,直到运行完成才会GC
 		oldestBatch := make([]model.MemoryMessage, CycleSize)
 		copy(oldestBatch, memory[:CycleSize])
-		go func(h []model.MemoryMessage, aiId int, chatType string) {
-			if err := utils.AppendToFullHistory(aiId, chatType, h); err != nil {
-				log.Printf("完整历史同步失败: %v", err)
-			}
-			if err := ollama.SaveSummaryToVectorDB(aiId, h); err != nil {
-				log.Printf("长期记忆同步失败: %v", err)
-			}
-		}(oldestBatch, charID, chatType)
+		//异步处理级联总和
+		go ProcessHistoryAsync(oldestBatch, charID, chatType)
 		//memory切割
-		//手动置空，帮助 GC 尽早回收这部分引用的对象
-		for i := 0; i < CycleSize; i++ {
-			memory[i] = model.MemoryMessage{}
-		}
-		memory = memory[CycleSize:]
+		tempMemory := memory[CycleSize:]
+		newMemory := make([]model.MemoryMessage, len(tempMemory))
+		copy(newMemory, tempMemory)
+		memory = newMemory
 		log.Printf("记忆切割完成,剩余memory:%d", len(memory))
 	}
 	newMemoryByte, err := json.MarshalIndent(memory, "", "  ")
@@ -276,4 +278,41 @@ func UpdateMemoryAndState(charID int, userMsg string, aiRawMsg string, chatType 
 		return fmt.Errorf("写入记忆失败:%v", err)
 	}
 	return nil
+}
+func ProcessHistoryAsync(h []model.MemoryMessage, aiId int, chatType string) {
+	if len(h) == 0 {
+		return
+	}
+	if err := utils.AppendToFullHistory(aiId, chatType, h); err != nil {
+		log.Printf("[Summary] 原始历史同步失败 (AIID: %d): %v", aiId, err)
+	}
+	var smallSummaries []string
+	for i := 0; i < len(h); i += SmallSize {
+		end := i + SmallSize
+		if end > len(h) {
+			end = len(h)
+		}
+		chunk := h[i:end]
+		//生成段落总结
+		s, err := ollama.GetClient().GetLocalChatSummary(chunk)
+		if err != nil {
+			log.Printf("[Summary] 分段总结请求失败: %v", err)
+			continue
+		}
+		smallSummaries = append(smallSummaries, s)
+	}
+	if len(smallSummaries) > 0 {
+		bigSummary, err := ollama.GetClient().GetLocalFinalChatSummary(smallSummaries)
+		if err != nil {
+			log.Printf("[Summary] 最终聚合总结失败: %v", err)
+			return
+		}
+		startTime := h[0].TimeStamp
+		endTime := h[len(h)-1].TimeStamp
+		err = ollama.SaveSummaryToVectorDB(aiId, bigSummary, startTime, endTime, chatType)
+		if err != nil {
+			log.Printf("[Summary] 向量化存储失败: %v", err)
+		}
+	}
+
 }
