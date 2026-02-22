@@ -19,8 +19,12 @@ func SaveSummaryToVectorDB(aiId int, summaryText string, startTime int64, endTim
 	vm.Type = chatType
 	vm.Summary = summaryText
 	vector, err := GetEmbedding(summaryText)
-	if err != nil || len(vector) == 0 {
+	if err != nil {
 		return fmt.Errorf("生成向量失败: %v", err)
+	}
+	if len(vector) == 0 {
+		return fmt.Errorf("生成向量失败: 空向量, summaryText长度=%d 内容=%q",
+			len(summaryText), summaryText)
 	}
 	vm.Vector = vector
 	//保存到向量库||本地
@@ -35,8 +39,8 @@ func saveToLocal(vm model.VectorMemory) error {
 	if err := os.MkdirAll(subDir, 0755); err != nil {
 		return fmt.Errorf("创建目录失败: %v", err)
 	}
-	//10001-xiubi/vector-one2one.json
-	filePath := fmt.Sprintf("%s/vector-%s.json", subDir, vm.Type)
+	//10001-xiubi/vector-one2one.jsonl
+	filePath := fmt.Sprintf("%s/vector-%s.jsonl", subDir, vm.Type)
 	f, err := os.OpenFile(filePath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
 	if err != nil {
 		return fmt.Errorf("打开文件失败: %v", err)

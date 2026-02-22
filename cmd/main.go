@@ -17,6 +17,7 @@ func main() {
 	if err := llm.InitSystemFormat(); err != nil {
 		log.Fatalf("INIT LLM FAILED: %v", err)
 	}
+
 	//Init Ollama
 	ollama.OllamaInit()
 	//Init Character

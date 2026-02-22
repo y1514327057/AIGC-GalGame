@@ -8,6 +8,7 @@ import (
 	"AICHAT/utils"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -20,9 +21,13 @@ import (
 
 var (
 	SystemFormat string
-	apiClient    *openai.Client
+	instance     *DeepSeekClient
 	once         sync.Once
 )
+
+type DeepSeekClient struct {
+	client *openai.Client
+}
 
 func InitSystemFormat() error {
 	path := "llm/prompt_systemformat.txt"
@@ -33,23 +38,22 @@ func InitSystemFormat() error {
 	SystemFormat = string(systemLLMData)
 	return nil
 }
-
-// 单例化
-func getClient() *openai.Client {
+func GetDeepSeekClient() *DeepSeekClient {
 	once.Do(func() {
 		cfg := config.Cfg.LLM
 		c := openai.DefaultConfig(cfg.SiliconflowToken)
 		c.BaseURL = cfg.SiliconflowApi
-		apiClient = openai.NewClientWithConfig(c)
+		instance = &DeepSeekClient{
+			client: openai.NewClientWithConfig(c),
+		}
 	})
-	return apiClient
+	return instance
 }
 
 const (
 	CycleSize = 40 // 20轮一巡
 	Threshold = 60 //阈值60,留20条做缓冲
 	SmallSize = 8  // 每8条一小结
-	BigSize   = 5  // 满5个小结一大结
 )
 
 type MemoryEngine struct {
@@ -65,7 +69,7 @@ type MemoryEngine struct {
 // 最后部（UserMsg 之前）： 再次强调性格核心和当前状态。
 func GetChatResponse(ctx context.Context, req model.WSRequest) (model.WSResponse, error) {
 	cfg := config.Cfg.LLM
-	client := getClient()
+	client := GetDeepSeekClient()
 	charID := req.AiId
 	userMsg := req.Content
 	chatType := req.Type //story || one2one
@@ -160,7 +164,7 @@ func GetChatResponse(ctx context.Context, req model.WSRequest) (model.WSResponse
 		Content: userMsg,
 	})
 
-	resp, err := client.CreateChatCompletion(
+	resp, err := client.client.CreateChatCompletion(
 		ctx,
 		openai.ChatCompletionRequest{
 			Model:    cfg.ModelName,
@@ -294,7 +298,9 @@ func ProcessHistoryAsync(h []model.MemoryMessage, aiId int, chatType string) {
 		}
 		chunk := h[i:end]
 		//生成段落总结
-		s, err := ollama.GetClient().GetLocalChatSummary(chunk)
+		//TODO可选用那个模型
+		//s, err := ollama.GetClient().GetChatSummary(chunk)
+		s, err := instance.GetChatSummary(chunk)
 		if err != nil {
 			log.Printf("[Summary] 分段总结请求失败: %v", err)
 			continue
@@ -302,7 +308,9 @@ func ProcessHistoryAsync(h []model.MemoryMessage, aiId int, chatType string) {
 		smallSummaries = append(smallSummaries, s)
 	}
 	if len(smallSummaries) > 0 {
-		bigSummary, err := ollama.GetClient().GetLocalFinalChatSummary(smallSummaries)
+		//TODO这里也是
+		//bigSummary, err := ollama.GetClient().GetFinalChatSummary(smallSummaries)
+		bigSummary, err := instance.GetFinalSummary(smallSummaries)
 		if err != nil {
 			log.Printf("[Summary] 最终聚合总结失败: %v", err)
 			return
@@ -314,5 +322,72 @@ func ProcessHistoryAsync(h []model.MemoryMessage, aiId int, chatType string) {
 			log.Printf("[Summary] 向量化存储失败: %v", err)
 		}
 	}
+}
 
+func (c *DeepSeekClient) GetChatSummary(history []model.MemoryMessage) (string, error) {
+	systemPrompt := "你是一个记忆整合专家。以记录中assistant的视角写一份短日记将以下对话总结（50字以内），用于长期记忆存储。请直接输出总结内容。"
+	return c.generateSummary(history, nil, systemPrompt)
+
+}
+func (c *DeepSeekClient) GetFinalSummary(smallSummaries []string) (string, error) {
+	systemPrompt := "你是一个记忆聚合专家。以下是几段对话的分段总结，请以assistant的视角将的短日记整合成一份短日记（150字以内）。请直接输出总结内容。"
+	return c.generateSummary(nil, smallSummaries, systemPrompt)
+
+}
+func (c *DeepSeekClient) generateSummary(history []model.MemoryMessage, smallSummaries []string, systemPrompt string) (string, error) {
+	if len(history) == 0 && len(smallSummaries) == 0 {
+		return "", fmt.Errorf("generateSummary: no input provided")
+	}
+	var messages []openai.ChatCompletionMessage
+	messages = append(messages, openai.ChatCompletionMessage{
+		Role: openai.ChatMessageRoleSystem,
+		Content: systemPrompt + `你必须输出总结文本。
+如果无法总结，请输出"无有效内容"。
+禁止返回空字符串。`,
+	})
+	for _, m := range history {
+		messages = append(messages, openai.ChatCompletionMessage{
+			Role:    m.Role,
+			Content: m.Content,
+		})
+	}
+	for _, s := range smallSummaries {
+		messages = append(messages, openai.ChatCompletionMessage{
+			Role:    openai.ChatMessageRoleUser,
+			Content: s,
+		})
+	}
+	// 再加一道硬性 user 指令（关键）
+	messages = append(messages, openai.ChatCompletionMessage{
+		Role:    openai.ChatMessageRoleUser,
+		Content: "请现在直接输出总结正文，不要解释，不要留空。",
+	})
+	//超时取消
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	resp, err := c.client.CreateChatCompletion(
+		ctx,
+		openai.ChatCompletionRequest{
+			Model:               config.Cfg.LLM.ModelName,
+			Messages:            messages,
+			Temperature:         0.3, // 总结类任务低随机
+			MaxCompletionTokens: 200,
+		},
+	)
+	//b, _ := json.Marshal(resp)
+	//log.Println(string(b))
+	if err != nil {
+		if errors.Is(err, context.DeadlineExceeded) {
+			return "", fmt.Errorf("llm request timeout: %w", err)
+		}
+		return "", err
+	}
+	if len(resp.Choices) == 0 {
+		return "", fmt.Errorf("no choices returned")
+	}
+	content := strings.TrimSpace(resp.Choices[0].Message.Content)
+	if content == "" {
+		return "", fmt.Errorf("llm 返回空总结")
+	}
+	return content, nil
 }

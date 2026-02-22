@@ -40,13 +40,13 @@ func GetClient() *OllamaClient {
 
 // 本地接口调用
 // 小段记忆总结
-func (c *OllamaClient) GetLocalChatSummary(history []model.MemoryMessage) (string, error) {
+func (c *OllamaClient) GetChatSummary(history []model.MemoryMessage) (string, error) {
 	systemPrompt := "你是一个记忆整合专家。以记录中assistant的视角写一份短日记将以下对话总结（50字以内），用于长期记忆存储。请直接输出总结内容。"
 	return c.generateSummary(history, nil, systemPrompt)
 }
 
 // 大记忆总结
-func (c *OllamaClient) GetLocalFinalChatSummary(smallSummaries []string) (string, error) {
+func (c *OllamaClient) GetFinalChatSummary(smallSummaries []string) (string, error) {
 	systemPrompt := "你是一个记忆聚合专家。以下是几段对话的分段总结，请以assistant的视角将的短日记整合成一份短日记（150字以内）。请直接输出总结内容。"
 	return c.generateSummary(nil, smallSummaries, systemPrompt)
 }
