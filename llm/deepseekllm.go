@@ -248,7 +248,7 @@ func UpdateMemoryAndState(charID int, userMsg string, aiRawMsg string, chatType 
 		return fmt.Errorf("写回状态失败:%v", err)
 	}
 	//----------------------------
-	//Memory
+	//Memory短期存储
 	memoryPath := fmt.Sprintf("character/%s/%s-memory-%s.json", char.FileName, char.FileName, chatType)
 	var memory []model.MemoryMessage
 	memoryByte, err := os.ReadFile(memoryPath)

@@ -17,4 +17,5 @@ func InitRouter(r *gin.Engine) {
 		//获取历史聊天记录--首屏加载
 		api.POST("/history", handler.GetHistoryChat)
 	}
+	r.POST("/msg", handler.HandleQQMessage)
 }
