@@ -26,5 +26,5 @@ func main() {
 	}
 	r := gin.Default()
 	router.InitRouter(r)
-	r.Run(":6666")
+	r.Run(":8080")
 }

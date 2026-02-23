@@ -24,7 +24,7 @@ var globalClient *OllamaClient
 
 func OllamaInit() {
 	globalClient = &OllamaClient{
-		BaseURL:      config.Cfg.Ollama.Url,
+		BaseURL:      config.Cfg.LLM.Ollama.ModelName,
 		DefaultModel: ModelChat,
 		HTTPClient: &http.Client{
 			Timeout: 60 * time.Second, // 总结任务耗时较长，建议稍微放大超时

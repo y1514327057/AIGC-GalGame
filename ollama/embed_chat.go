@@ -19,7 +19,7 @@ const (
 )
 
 func GetEmbedding(text string) ([]float32, error) {
-	url := config.Cfg.Ollama.Url
+	url := config.Cfg.LLM.Ollama.BaseUrl
 	//拼接向量URL
 	embeddingUrl := url + "/api/embeddings"
 	payload := map[string]string{

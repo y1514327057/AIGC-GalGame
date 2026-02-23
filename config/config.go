@@ -6,18 +6,25 @@ import (
 	"github.com/spf13/viper"
 )
 
-type DeepSeekLLM struct {
+type LLMConfig struct {
+	Active   string         `mapstructure:"active"`
+	DeepSeek DeepSeekConfig `mapstructure:"deepseek"`
+	Ollama   OllamaConfig   `mapstructure:"ollama"`
+}
+type DeepSeekConfig struct {
 	SiliconflowApi   string `mapstructure:"siliconflow_api"`
 	SiliconflowToken string `mapstructure:"siliconflow_token"`
 	ModelName        string `mapstructure:"model_name"`
 }
-type OllamaLLM struct {
-	Url string `mapstructure:"url"`
+type OllamaConfig struct {
+	ChatUrl   string `mapstructure:"chat_url,omitempty"`
+	BaseUrl   string `mapstructure:"base_url,omitempty"`
+	Token     string `mapstructure:"token,omitempty"`
+	ModelName string `mapstructure:"model_name,omitempty"`
 }
 
 type Config struct {
-	LLM    DeepSeekLLM `mapstructure:"deepseek"`
-	Ollama OllamaLLM   `mapstructure:"ollama"`
+	LLM LLMConfig `mapstructure:"llm"`
 }
 
 var Cfg *Config

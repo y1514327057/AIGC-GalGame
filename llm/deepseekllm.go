@@ -21,12 +21,13 @@ import (
 
 var (
 	SystemFormat string
-	instance     *DeepSeekClient
+	instance     *LLMClient
 	once         sync.Once
 )
 
-type DeepSeekClient struct {
-	client *openai.Client
+type LLMClient struct {
+	client    *openai.Client
+	modelName string
 }
 
 func InitSystemFormat() error {
@@ -38,13 +39,30 @@ func InitSystemFormat() error {
 	SystemFormat = string(systemLLMData)
 	return nil
 }
-func GetDeepSeekClient() *DeepSeekClient {
+func GetLLMClient() *LLMClient {
 	once.Do(func() {
 		cfg := config.Cfg.LLM
-		c := openai.DefaultConfig(cfg.SiliconflowToken)
-		c.BaseURL = cfg.SiliconflowApi
-		instance = &DeepSeekClient{
-			client: openai.NewClientWithConfig(c),
+		var apiAddr, token, modelName string
+		switch cfg.Active {
+		case "ollama":
+			apiAddr = cfg.Ollama.ChatUrl
+			token = cfg.Ollama.Token
+			modelName = cfg.Ollama.ModelName
+		case "deepseek":
+			apiAddr = cfg.DeepSeek.SiliconflowApi
+			token = cfg.DeepSeek.SiliconflowToken
+			modelName = cfg.DeepSeek.ModelName
+		default:
+			// 如果没配置，默认走本地 Ollama 兜底
+			apiAddr = cfg.Ollama.ChatUrl
+			token = cfg.Ollama.Token
+		}
+
+		c := openai.DefaultConfig(token)
+		c.BaseURL = apiAddr
+		instance = &LLMClient{
+			client:    openai.NewClientWithConfig(c),
+			modelName: modelName,
 		}
 	})
 	return instance
@@ -68,8 +86,7 @@ type MemoryEngine struct {
 // 中间部： 放置聊天历史（限制在最近 15-20 条）。
 // 最后部（UserMsg 之前）： 再次强调性格核心和当前状态。
 func GetChatResponse(ctx context.Context, req model.WSRequest) (model.WSResponse, error) {
-	cfg := config.Cfg.LLM
-	client := GetDeepSeekClient()
+	client := GetLLMClient()
 	charID := req.AiId
 	userMsg := req.Content
 	chatType := req.Type //story || one2one
@@ -167,7 +184,7 @@ func GetChatResponse(ctx context.Context, req model.WSRequest) (model.WSResponse
 	resp, err := client.client.CreateChatCompletion(
 		ctx,
 		openai.ChatCompletionRequest{
-			Model:    cfg.ModelName,
+			Model:    instance.modelName,
 			Messages: messages,
 			Stream:   false,
 			ResponseFormat: &openai.ChatCompletionResponseFormat{
@@ -299,7 +316,6 @@ func ProcessHistoryAsync(h []model.MemoryMessage, aiId int, chatType string) {
 		chunk := h[i:end]
 		//生成段落总结
 		//TODO可选用那个模型
-		//s, err := ollama.GetClient().GetChatSummary(chunk)
 		s, err := instance.GetChatSummary(chunk)
 		if err != nil {
 			log.Printf("[Summary] 分段总结请求失败: %v", err)
@@ -309,7 +325,6 @@ func ProcessHistoryAsync(h []model.MemoryMessage, aiId int, chatType string) {
 	}
 	if len(smallSummaries) > 0 {
 		//TODO这里也是
-		//bigSummary, err := ollama.GetClient().GetFinalChatSummary(smallSummaries)
 		bigSummary, err := instance.GetFinalSummary(smallSummaries)
 		if err != nil {
 			log.Printf("[Summary] 最终聚合总结失败: %v", err)
@@ -324,17 +339,17 @@ func ProcessHistoryAsync(h []model.MemoryMessage, aiId int, chatType string) {
 	}
 }
 
-func (c *DeepSeekClient) GetChatSummary(history []model.MemoryMessage) (string, error) {
+func (c *LLMClient) GetChatSummary(history []model.MemoryMessage) (string, error) {
 	systemPrompt := "你是一个记忆整合专家。以记录中assistant的视角写一份短日记将以下对话总结（50字以内），用于长期记忆存储。请直接输出总结内容。"
 	return c.generateSummary(history, nil, systemPrompt)
 
 }
-func (c *DeepSeekClient) GetFinalSummary(smallSummaries []string) (string, error) {
+func (c *LLMClient) GetFinalSummary(smallSummaries []string) (string, error) {
 	systemPrompt := "你是一个记忆聚合专家。以下是几段对话的分段总结，请以assistant的视角将的短日记整合成一份短日记（150字以内）。请直接输出总结内容。"
 	return c.generateSummary(nil, smallSummaries, systemPrompt)
 
 }
-func (c *DeepSeekClient) generateSummary(history []model.MemoryMessage, smallSummaries []string, systemPrompt string) (string, error) {
+func (c *LLMClient) generateSummary(history []model.MemoryMessage, smallSummaries []string, systemPrompt string) (string, error) {
 	if len(history) == 0 && len(smallSummaries) == 0 {
 		return "", fmt.Errorf("generateSummary: no input provided")
 	}
@@ -368,7 +383,7 @@ func (c *DeepSeekClient) generateSummary(history []model.MemoryMessage, smallSum
 	resp, err := c.client.CreateChatCompletion(
 		ctx,
 		openai.ChatCompletionRequest{
-			Model:               config.Cfg.LLM.ModelName,
+			Model:               c.modelName,
 			Messages:            messages,
 			Temperature:         0.3, // 总结类任务低随机
 			MaxCompletionTokens: 200,
