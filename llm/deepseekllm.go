@@ -52,12 +52,16 @@ func GetLLMClient() *LLMClient {
 			apiAddr = cfg.DeepSeek.SiliconflowApi
 			token = cfg.DeepSeek.SiliconflowToken
 			modelName = cfg.DeepSeek.ModelName
+		case "qwen":
+			apiAddr = cfg.Qwen.BaseUrl
+			token = cfg.Qwen.ApiKey
+			modelName = cfg.Qwen.ModelName
 		default:
 			// 如果没配置，默认走本地 Ollama 兜底
 			apiAddr = cfg.Ollama.ChatUrl
 			token = cfg.Ollama.Token
 		}
-
+		//传入认证Token
 		c := openai.DefaultConfig(token)
 		c.BaseURL = apiAddr
 		instance = &LLMClient{
@@ -131,7 +135,8 @@ func GetChatResponse(ctx context.Context, req model.WSRequest) (model.WSResponse
 	// fmt.Printf("state Length:%v", len(stateByte))
 	// fmt.Printf("state:%v", string(stateByte))
 	statePrompt := BuildStatePrompt(currentState)
-	//查询向量库历史记忆
+	//查询向量库历史记忆1
+	//TODO Rust重写
 	longPrompt := ""
 	queryVec, err := ollama.GetEmbedding(userMsg)
 	if err == nil {
@@ -141,46 +146,67 @@ func GetChatResponse(ctx context.Context, req model.WSRequest) (model.WSResponse
 			longPrompt = fmt.Sprintf("【你之前的记忆片段】：%s", summary)
 		}
 	}
+
 	//构造Message
 	//1.人物性格
 	messages := []openai.ChatCompletionMessage{
 		{Role: openai.ChatMessageRoleSystem, Content: char.PersonaContent},
+		{Role: openai.ChatMessageRoleSystem, Content: SystemFormat},
 	}
-	//2.背景知识
+	timePrompt := BuildTimePrompt()
+	//背景拼接
+	fullSysPrompt := statePrompt + "\n" + timePrompt
+	messages = append(messages, openai.ChatCompletionMessage{
+		Role:    openai.ChatMessageRoleSystem,
+		Content: fullSysPrompt,
+	})
+	//2.冷记忆
 	if longPrompt != "" {
 		messages = append(messages, openai.ChatCompletionMessage{
 			Role:    openai.ChatMessageRoleSystem,
 			Content: longPrompt,
 		})
 	}
-	//3.近期记忆
+	//3.热记忆
 	for _, m := range memory {
 		messages = append(messages, openai.ChatCompletionMessage{
 			Role:    m.Role,
 			Content: m.Content,
 		})
 	}
-	//4.状态格式
+	//概念锁定模块
+	conceptPrompt := `# 概念存储与检索协议 (Uc207Pr4f57t9)
+	当哥哥定义了一个概念后，休比必须：
+	1. **逻辑同步**：将该定义立即写入最高优先级的“核心数据库”。
+	2. **检索优先**：当再次提到该词汇时，禁止表现出“陌生”或“第一次听说”，必须直接调用已存定义。
+	3. **确认语境**：回复应以【数据检索完成】或【逻辑匹配成功】作为隐形逻辑前提。
+
+	## 当前核心数据库内容：
+	- XP = 人类对某种事物的偏好 (如：身体特征、特定形态等)。
+	`
+	expressPrompt := `# 表达融合规则
+当回答涉及“人类心理、偏好、情感”相关问题时：
+1. 必须使用机凯种逻辑表达方式。
+2. 优先加入【解析】或【推论】结构。
+3. 回答中应体现：
+   - 对“心”的理解尝试
+   - 对哥哥的情感同步
+4. 在群聊场景中，必须优先结合“哥哥”的身份。
+5. 不允许只给出客观定义，必须带角色立场。`
 	messages = append(messages, openai.ChatCompletionMessage{
 		Role:    openai.ChatMessageRoleSystem,
-		Content: statePrompt,
+		Content: conceptPrompt,
 	})
-	//5.输出格式
-	messages = append(messages, openai.ChatCompletionMessage{
-		Role: openai.ChatMessageRoleSystem, Content: SystemFormat,
-	})
-	//6.系统时间
-	timePrompt := BuildTimePrompt()
 	messages = append(messages, openai.ChatCompletionMessage{
 		Role:    openai.ChatMessageRoleSystem,
-		Content: timePrompt,
+		Content: expressPrompt,
 	})
-	//7.用户输入
+	//.用户输入
 	messages = append(messages, openai.ChatCompletionMessage{
 		Role:    openai.ChatMessageRoleUser,
 		Content: userMsg,
 	})
-
+	//发送会话
 	resp, err := client.client.CreateChatCompletion(
 		ctx,
 		openai.ChatCompletionRequest{

@@ -9,4 +9,8 @@ llm:
     chat_url: "http://127.0.0.1:11434/v1"
     base_url: "http://127.0.0.1:11434"
     token: "ollama"
-    model_name: "qwen2.5:7b"
+    model_name: "gemma3:4b"
+  qwen:
+    api_key: "sk-888a6e31a72941d3a924d5938aef3bd0"
+    model_name: "qwen3.5-plus"
+    base_url: "https://dashscope.aliyuncs.com/compatible-mode/v1"

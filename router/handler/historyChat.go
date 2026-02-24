@@ -31,6 +31,7 @@ func GetHistoryChat(c *gin.Context) {
 		searchTime = time.Now().Unix() + 10000
 	}
 	//先从冷数据加载
+	var hasmore bool = false
 	memoryPath := fmt.Sprintf("character/%s/%s-memory-%s.json", char.FileName, char.FileName, req.Type)
 	activeBytes, err := os.ReadFile(memoryPath)
 	if err != nil {
@@ -52,7 +53,7 @@ func GetHistoryChat(c *gin.Context) {
 	}
 	var filtered []model.MemoryMessage
 	if searchTime <= activeOldestTime || len(activeMsgs) == 0 {
-		filtered = ReadFromColdMemory(char.FileName, req.Type, searchTime, limit)
+		filtered, hasmore = ReadFromColdMemory(char.FileName, req.Type, searchTime, limit)
 	} else {
 		//先从热数据找
 		for i := len(activeMsgs) - 1; i >= 0; i-- {
@@ -61,13 +62,15 @@ func GetHistoryChat(c *gin.Context) {
 			}
 			filtered = append(filtered, activeMsgs[i])
 			if len(filtered) >= limit {
+				hasmore = true
 				break
 			}
 		}
 
 		if len(filtered) < limit {
-			coldMsgs := ReadFromColdMemory(char.FileName, req.Type, activeOldestTime, limit-len(filtered))
+			coldMsgs, moreMsg := ReadFromColdMemory(char.FileName, req.Type, activeOldestTime, limit-len(filtered))
 			filtered = append(filtered, coldMsgs...)
+			hasmore = moreMsg
 		}
 	}
 	// 3. 统一反转顺序并返回
@@ -75,13 +78,14 @@ func GetHistoryChat(c *gin.Context) {
 		filtered[i], filtered[j] = filtered[j], filtered[i]
 	}
 	c.JSON(http.StatusOK, gin.H{
-		"data": filtered,
+		"data":     filtered,
+		"has_more": hasmore,
 	})
 }
-func ReadFromColdMemory(fileName string, chatType string, searchTime int64, limit int) []model.MemoryMessage {
+func ReadFromColdMemory(fileName string, chatType string, searchTime int64, limit int) ([]model.MemoryMessage, bool) {
 	var result []model.MemoryMessage
 	cursorTime := time.Unix(searchTime, 0)
-	for i := 0; i < 3; i++ {
+	for i := 0; i < 6; i++ {
 		//当前的月份
 		monthStr := cursorTime.Format("2006-01")
 		path := fmt.Sprintf("./fullmemory/%s/%s-%s.jsonl", fileName, monthStr, chatType)
@@ -109,10 +113,10 @@ func ReadFromColdMemory(fileName string, chatType string, searchTime int64, limi
 		for j := len(monthMsgs) - 1; j >= 0; j-- {
 			result = append(result, monthMsgs[j])
 			if len(result) >= limit {
-				return result
+				return result, true
 			}
 		}
 		cursorTime = cursorTime.AddDate(0, -1, 0)
 	}
-	return result
+	return result, false
 }

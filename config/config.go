@@ -10,6 +10,7 @@ type LLMConfig struct {
 	Active   string         `mapstructure:"active"`
 	DeepSeek DeepSeekConfig `mapstructure:"deepseek"`
 	Ollama   OllamaConfig   `mapstructure:"ollama"`
+	Qwen     QwenConfig     `mapstructure:"qwen"`
 }
 type DeepSeekConfig struct {
 	SiliconflowApi   string `mapstructure:"siliconflow_api"`
@@ -21,6 +22,11 @@ type OllamaConfig struct {
 	BaseUrl   string `mapstructure:"base_url,omitempty"`
 	Token     string `mapstructure:"token,omitempty"`
 	ModelName string `mapstructure:"model_name,omitempty"`
+}
+type QwenConfig struct {
+	ApiKey    string `mapstructure:"api_key"`
+	ModelName string `mapstructure:"model_name"`
+	BaseUrl   string `mapstructure:"base_url"`
 }
 
 type Config struct {
