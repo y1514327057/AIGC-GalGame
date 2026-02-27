@@ -15,7 +15,7 @@ type EmbeddingResponse struct {
 }
 
 const (
-	ModelEmbedding = "nomic-embed-text"
+	ModelEmbedding = "bge-m3:latest"
 )
 
 func GetEmbedding(text string) ([]float32, error) {

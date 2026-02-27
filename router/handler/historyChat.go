@@ -32,7 +32,7 @@ func GetHistoryChat(c *gin.Context) {
 	}
 	//先从冷数据加载
 	var hasmore bool = false
-	memoryPath := fmt.Sprintf("character/%s/%s-memory-%s.json", char.FileName, char.FileName, req.Type)
+	memoryPath := fmt.Sprintf("character/%d/%d-memory-%s.json", char.ID, char.ID, req.Type)
 	activeBytes, err := os.ReadFile(memoryPath)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{
@@ -53,7 +53,7 @@ func GetHistoryChat(c *gin.Context) {
 	}
 	var filtered []model.MemoryMessage
 	if searchTime <= activeOldestTime || len(activeMsgs) == 0 {
-		filtered, hasmore = ReadFromColdMemory(char.FileName, req.Type, searchTime, limit)
+		filtered, hasmore = ReadFromColdMemory(char.ID, req.Type, searchTime, limit)
 	} else {
 		//先从热数据找
 		for i := len(activeMsgs) - 1; i >= 0; i-- {
@@ -68,7 +68,7 @@ func GetHistoryChat(c *gin.Context) {
 		}
 
 		if len(filtered) < limit {
-			coldMsgs, moreMsg := ReadFromColdMemory(char.FileName, req.Type, activeOldestTime, limit-len(filtered))
+			coldMsgs, moreMsg := ReadFromColdMemory(char.ID, req.Type, activeOldestTime, limit-len(filtered))
 			filtered = append(filtered, coldMsgs...)
 			hasmore = moreMsg
 		}
@@ -82,13 +82,13 @@ func GetHistoryChat(c *gin.Context) {
 		"has_more": hasmore,
 	})
 }
-func ReadFromColdMemory(fileName string, chatType string, searchTime int64, limit int) ([]model.MemoryMessage, bool) {
+func ReadFromColdMemory(charId int, chatType string, searchTime int64, limit int) ([]model.MemoryMessage, bool) {
 	var result []model.MemoryMessage
 	cursorTime := time.Unix(searchTime, 0)
 	for i := 0; i < 6; i++ {
 		//当前的月份
 		monthStr := cursorTime.Format("2006-01")
-		path := fmt.Sprintf("./fullmemory/%s/%s-%s.jsonl", fileName, monthStr, chatType)
+		path := fmt.Sprintf("./fullmemory/%d/%s-%s.jsonl", charId, monthStr, chatType)
 		file, err := os.Open(path)
 		if err != nil {
 			// 文件不存在（这个月没聊天），跳过找上个月

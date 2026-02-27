@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"strconv"
 )
 
 var Characters map[int]*model.Character
@@ -31,7 +32,8 @@ func InitCharacterConfig() error {
 	for i := range charactersConfig.Characters {
 		char := &charactersConfig.Characters[i]
 		//加载内容
-		pPath := "character/" + char.FileName + "/" + char.Persona
+		charIdStr := strconv.Itoa(char.ID)
+		pPath := "character/" + charIdStr + "/" + char.Persona
 		pData, err := os.ReadFile(pPath)
 		if err != nil {
 			log.Printf("Load Persona file failed for %s at %s: %v\n", char.UserName, char.Persona, err)

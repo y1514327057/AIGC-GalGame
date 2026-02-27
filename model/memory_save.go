@@ -15,7 +15,6 @@ type MemoryLoading struct {
 }
 type VectorMemory struct {
 	AiId      int       `json:"ai_id"`
-	FileName  string    `json:"file_name"`
 	Summary   string    `json:"summary"` // gemma3 生成的总结文本
 	Type      string    `json:"type"`
 	Vector    []float32 `json:"vector"`     // nomic-embed-text 生成的 768 维向量

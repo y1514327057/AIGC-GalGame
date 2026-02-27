@@ -17,14 +17,15 @@ func main() {
 	if err := llm.InitSystemFormat(); err != nil {
 		log.Fatalf("INIT LLM FAILED: %v", err)
 	}
-
-	//Init Ollama
+	//Init Ollama向量模型
 	ollama.OllamaInit()
+	//Init Deepseek总结模型
+	llm.InitDsSummary()
 	//Init Character
 	if err := character.InitCharacterConfig(); err != nil {
 		log.Fatalf("INIT CHARACTER FAILED:%v", err)
 	}
 	r := gin.Default()
 	router.InitRouter(r)
-	r.Run(":8080")
+	r.Run(":6666")
 }

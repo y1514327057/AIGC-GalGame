@@ -16,6 +16,8 @@ func InitRouter(r *gin.Engine) {
 		api.GET("/friends", handler.GetFriends)
 		//获取历史聊天记录--首屏加载
 		api.POST("/history", handler.GetHistoryChat)
+		//创建人设one2one
+		api.POST("/save", handler.SavePersona)
 	}
 	r.POST("/msg", handler.HandleQQMessage)
 }

@@ -7,16 +7,16 @@
   "curtime": {
    "year": 2026,
    "month": 2,
-   "day": 23,
-   "hour": 12,
-   "minute": 58,
-   "weekday": ""
+   "day": 27,
+   "hour": 18,
+   "minute": 36,
+   "weekday": "星期五"
   }
  },
  "physical": {
-  "emotion": "高兴",
-  "outfit": "黑色睡裙（裙摆星星图案）+黑色丝带",
-  "pose": "坐",
+  "emotion": "平静",
+  "outfit": "黑色睡裙、丝带",
+  "pose": "站立",
   "body": "正常"
  }
 }

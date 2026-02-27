@@ -1,7 +1,6 @@
 package ollama
 
 import (
-	"AICHAT/character"
 	"AICHAT/model"
 	"encoding/json"
 	"fmt"
@@ -9,13 +8,11 @@ import (
 	"os"
 )
 
-// 15轮对话为一轮
 func SaveSummaryToVectorDB(aiId int, summaryText string, startTime int64, endTime int64, chatType string) error {
 	var vm model.VectorMemory
 	vm.AiId = aiId
 	vm.StartTime = startTime
 	vm.EndTime = endTime
-	vm.FileName = character.Characters[aiId].FileName
 	vm.Type = chatType
 	vm.Summary = summaryText
 	vector, err := GetEmbedding(summaryText)
@@ -35,7 +32,7 @@ func SaveSummaryToVectorDB(aiId int, summaryText string, startTime int64, endTim
 }
 func saveToLocal(vm model.VectorMemory) error {
 	baseDir := "./vectorDB"
-	subDir := fmt.Sprintf("%s/%d-%s", baseDir, vm.AiId, vm.FileName)
+	subDir := fmt.Sprintf("%s/%d", baseDir, vm.AiId)
 	if err := os.MkdirAll(subDir, 0755); err != nil {
 		return fmt.Errorf("创建目录失败: %v", err)
 	}

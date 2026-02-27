@@ -8,6 +8,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strconv"
 	"sync"
 	"time"
 )
@@ -38,10 +39,11 @@ func AppendToFullHistory(aiId int, chatType string, history []model.MemoryMessag
 	}
 	//拼接路径
 	char := character.Characters[aiId]
-	//fullmemory/xiubi/2026-02-one2one.json
+	//fullmemory/10001/26-02-one2one.json
 	// 替代 fmt.Sprintf
 	fileName := fmt.Sprintf("%s-%s.jsonl", currentMonth, chatType)
-	path := filepath.Join("fullmemory", char.FileName, fileName)
+	charIdstr := strconv.Itoa(char.ID)
+	path := filepath.Join("fullmemory", charIdstr, fileName)
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		return fmt.Errorf("无法创建目录 [%s]: %v", dir, err)

@@ -12,8 +12,9 @@ import (
 // Score > 0.7：非常有关系，注入上下文。
 // 0.5 < Score < 0.7：可能有关系，可以写成“你可能还记得...”。
 // Score < 0.5：完全没关系，直接丢弃，不干扰 AI。0
-func SelectFromVector(aiId int, charName string, chatType string, queryVec []float32) (string, float64) {
-	filePath := fmt.Sprintf("./vectorDB/%d-%s/vector-%s.json", aiId, charName, chatType)
+// 向量搜索
+func SelectFromVector(aiId int, chatType string, queryVec []float32) (string, float64) {
+	filePath := fmt.Sprintf("./vectorDB/%d/vector-%s.json", aiId, chatType)
 	file, err := os.Open(filePath)
 	if err != nil {
 		// 如果文件不存在，说明还没有长期记忆，直接返回

@@ -73,9 +73,9 @@ func GetLLMClient() *LLMClient {
 }
 
 const (
-	CycleSize = 40 // 20轮一巡
-	Threshold = 60 //阈值60,留20条做缓冲
-	SmallSize = 8  // 每8条一小结
+	SlideWindow = 16 // 16条消息做窗口
+	Threshold   = 32 //阈值32,每次更新16条
+	SmallSize   = 8  // 每8条一小结
 )
 
 type MemoryEngine struct {
@@ -98,11 +98,10 @@ func GetChatResponse(ctx context.Context, req model.WSRequest) (model.WSResponse
 	if !ok {
 		return model.WSResponse{}, fmt.Errorf("character %d not found", charID)
 	}
-	//读取记忆
+	//热记忆
 	var memory []model.MemoryMessage
-	//解析记忆
 	//character/xiubi/xiubi-memory-one2one
-	memoryPath := fmt.Sprintf("character/%s/%s-memory-%s.json", char.FileName, char.FileName, req.Type)
+	memoryPath := fmt.Sprintf("character/%d/%d-memory-%s.json", char.ID, char.ID, req.Type)
 	memoryByte, err := os.ReadFile(memoryPath)
 	if err == nil && len(memoryByte) > 0 {
 		err := json.Unmarshal(memoryByte, &memory)
@@ -111,16 +110,17 @@ func GetChatResponse(ctx context.Context, req model.WSRequest) (model.WSResponse
 		}
 	}
 	//memory进行切分只取近期消息
-	if len(memory) > CycleSize {
-		start := len(memory) - CycleSize
-		memory = memory[start:]
+	start := 0
+	if len(memory) > SlideWindow {
+		start = len(memory) - SlideWindow
 	}
+	memory = memory[start:]
 	// fmt.Printf("memory Path:%v", memoryPath)
 	// fmt.Printf("memory Length:%v", len(memoryByte))
 	// fmt.Printf("memory:%v", string(memoryByte))
 	//读取状态
 	//character/xiubi/xiubi-state-one2one
-	statePath := fmt.Sprintf("character/%s/%s-state-%s.json", char.FileName, char.FileName, req.Type)
+	statePath := fmt.Sprintf("character/%d/%d-state-%s.json", char.ID, char.ID, req.Type)
 	var currentState model.CurrentState
 	stateByte, err := os.ReadFile(statePath)
 	if err == nil && len(stateByte) > 0 {
@@ -135,32 +135,30 @@ func GetChatResponse(ctx context.Context, req model.WSRequest) (model.WSResponse
 	// fmt.Printf("state Length:%v", len(stateByte))
 	// fmt.Printf("state:%v", string(stateByte))
 	statePrompt := BuildStatePrompt(currentState)
-	//查询向量库历史记忆1
+	//查询向量库历史记忆
 	//TODO Rust重写
 	longPrompt := ""
+	//获取向量
+	log.Printf("向量搜索中...")
 	queryVec, err := ollama.GetEmbedding(userMsg)
 	if err == nil {
-		summary, score := utils.SelectFromVector(charID, char.FileName, req.Type, queryVec)
+		//向量搜索
+		summary, score := utils.SelectFromVector(charID, req.Type, queryVec)
 		if summary != "" {
 			log.Printf("检索到相关记忆 (Score: %.2f): %s", score, summary)
 			longPrompt = fmt.Sprintf("【你之前的记忆片段】：%s", summary)
 		}
 	}
+	if len(queryVec) == 0 {
+		log.Printf("未找到相关历史记忆||历史向量为空")
+	}
 
 	//构造Message
-	//1.人物性格
+	//1.人物设定
 	messages := []openai.ChatCompletionMessage{
 		{Role: openai.ChatMessageRoleSystem, Content: char.PersonaContent},
-		{Role: openai.ChatMessageRoleSystem, Content: SystemFormat},
 	}
-	timePrompt := BuildTimePrompt()
-	//背景拼接
-	fullSysPrompt := statePrompt + "\n" + timePrompt
-	messages = append(messages, openai.ChatCompletionMessage{
-		Role:    openai.ChatMessageRoleSystem,
-		Content: fullSysPrompt,
-	})
-	//2.冷记忆
+	//2.冷记忆--->向量记忆
 	if longPrompt != "" {
 		messages = append(messages, openai.ChatCompletionMessage{
 			Role:    openai.ChatMessageRoleSystem,
@@ -174,34 +172,26 @@ func GetChatResponse(ctx context.Context, req model.WSRequest) (model.WSResponse
 			Content: m.Content,
 		})
 	}
-	//概念锁定模块
-	conceptPrompt := `# 概念存储与检索协议 (Uc207Pr4f57t9)
-	当哥哥定义了一个概念后，休比必须：
-	1. **逻辑同步**：将该定义立即写入最高优先级的“核心数据库”。
-	2. **检索优先**：当再次提到该词汇时，禁止表现出“陌生”或“第一次听说”，必须直接调用已存定义。
-	3. **确认语境**：回复应以【数据检索完成】或【逻辑匹配成功】作为隐形逻辑前提。
-
-	## 当前核心数据库内容：
-	- XP = 人类对某种事物的偏好 (如：身体特征、特定形态等)。
-	`
-	expressPrompt := `# 表达融合规则
-当回答涉及“人类心理、偏好、情感”相关问题时：
-1. 必须使用机凯种逻辑表达方式。
-2. 优先加入【解析】或【推论】结构。
-3. 回答中应体现：
-   - 对“心”的理解尝试
-   - 对哥哥的情感同步
-4. 在群聊场景中，必须优先结合“哥哥”的身份。
-5. 不允许只给出客观定义，必须带角色立场。`
+	//4当前状态+时间
+	timePrompt := BuildTimePrompt()
+	fullSysPrompt := statePrompt + "\n" + timePrompt
 	messages = append(messages, openai.ChatCompletionMessage{
 		Role:    openai.ChatMessageRoleSystem,
-		Content: conceptPrompt,
+		Content: fullSysPrompt,
 	})
+	//5输出格式
 	messages = append(messages, openai.ChatCompletionMessage{
 		Role:    openai.ChatMessageRoleSystem,
-		Content: expressPrompt,
+		Content: SystemFormat,
 	})
-	//.用户输入
+	messages = append(messages, openai.ChatCompletionMessage{
+		Role: openai.ChatMessageRoleSystem,
+		Content: "【核心协议】：\n" +
+			"1. 严禁输出 <think> 标签及其内部的任何推理过程。\n" +
+			"2. 严禁在回复中出现重复的 JSON 块。\n" +
+			"3. 直接输出最终的 JSON 结果，禁止任何解释性前言。",
+	})
+	//6.用户输入
 	messages = append(messages, openai.ChatCompletionMessage{
 		Role:    openai.ChatMessageRoleUser,
 		Content: userMsg,
@@ -251,7 +241,7 @@ func UpdateMemoryAndState(charID int, userMsg string, aiRawMsg string, chatType 
 	if err := json.Unmarshal([]byte(fixedJSON), &aiResp); err != nil {
 		return fmt.Errorf("解析AI JSON失败: %v", err)
 	}
-	statePath := fmt.Sprintf("character/%s/%s-state-%s.json", char.FileName, char.FileName, chatType)
+	statePath := fmt.Sprintf("character/%d/%d-state-%s.json", char.ID, char.ID, chatType)
 	var currentState model.CurrentState
 	stateByte, _ := os.ReadFile(statePath)
 	if err := json.Unmarshal(stateByte, &currentState); err != nil {
@@ -275,7 +265,7 @@ func UpdateMemoryAndState(charID int, userMsg string, aiRawMsg string, chatType 
 	}
 	//----------------------------
 	//Memory短期存储
-	memoryPath := fmt.Sprintf("character/%s/%s-memory-%s.json", char.FileName, char.FileName, chatType)
+	memoryPath := fmt.Sprintf("character/%d/%d-memory-%s.json", char.ID, char.ID, chatType)
 	var memory []model.MemoryMessage
 	memoryByte, err := os.ReadFile(memoryPath)
 	if err != nil {
@@ -309,12 +299,14 @@ func UpdateMemoryAndState(charID int, userMsg string, aiRawMsg string, chatType 
 		log.Print("短期记忆触发向量化阈值,进行向量化存储")
 		//这里截取会有内存泄露风险
 		//底层引用仍然是那个指针,直到运行完成才会GC
-		oldestBatch := make([]model.MemoryMessage, CycleSize)
-		copy(oldestBatch, memory[:CycleSize])
+		oldestBatch := make([]model.MemoryMessage, SlideWindow)
+		copy(oldestBatch, memory[:SlideWindow])
 		//异步处理级联总和
-		go ProcessHistoryAsync(oldestBatch, charID, chatType)
+		//go ProcessHistoryAsync(oldestBatch, charID, chatType)
+		go ProcessHistoryAsyncV2(oldestBatch, charID, chatType)
 		//memory切割
-		tempMemory := memory[CycleSize:]
+		//剩下的记忆
+		tempMemory := memory[SlideWindow:]
 		newMemory := make([]model.MemoryMessage, len(tempMemory))
 		copy(newMemory, tempMemory)
 		memory = newMemory
@@ -326,6 +318,41 @@ func UpdateMemoryAndState(charID int, userMsg string, aiRawMsg string, chatType 
 	}
 	return nil
 }
+
+func ProcessHistoryAsyncV2(oldestBatch []model.MemoryMessage, charId int, charType string) {
+	//因为这版本的 文本量很小可以直接塞入,不会出现上下文爆炸问题
+	if len(oldestBatch) == 0 {
+		return
+	}
+	//先存入长期记忆中
+	if err := utils.AppendToFullHistory(charId, charType, oldestBatch); err != nil {
+		log.Printf("[Summary] 原始历史同步失败 (AIID: %d): %v", charId, err)
+	}
+	//获取总结
+	var summary string
+	var errsummary error
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	switch charType {
+	case "one2one":
+		summary, errsummary = DsGetSummary(ctx, oldestBatch)
+	case "group":
+		log.Printf("todo群聊总结")
+	default:
+		log.Printf("没有找到消息类型")
+	}
+	if errsummary != nil {
+		log.Println("[Summary] 获取SummaryFailed!!")
+		return
+	}
+	start := oldestBatch[0].TimeStamp
+	end := oldestBatch[len(oldestBatch)-1].TimeStamp
+	if err := ollama.SaveSummaryToVectorDB(charId, summary, start, end, charType); err != nil {
+		log.Printf("[Summary] 向量化存储失败: %v", err)
+	}
+	log.Println("[Summary] 向量化存储成功!!")
+}
+
 func ProcessHistoryAsync(h []model.MemoryMessage, aiId int, chatType string) {
 	if len(h) == 0 {
 		return
