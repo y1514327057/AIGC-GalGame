@@ -23,16 +23,16 @@ func SavePersona(c *gin.Context) {
 		return
 	}
 	//基础路径
+	//character/10001
 	basePath := filepath.Join("character", req.RoleId)
 	//递归创建文件夹
 	if err := os.MkdirAll(basePath, os.ModePerm); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"msg": "创建目录失败"})
 		return
 	}
-	//存入立绘+背景
-	tmp := fmt.Sprintf("%d-config-one2one.json", req.RoleId)
-	configPath := filepath.Join(basePath, tmp)
-	//准备数据
+	//存入config.json
+	configName := fmt.Sprintf("%s-config-one2one.json", req.RoleId)
+	configPath := filepath.Join(basePath, configName)
 	configData := map[string]interface{}{
 		"sprites":     req.Sprites,
 		"backgrounds": req.Backgrounds,
@@ -51,14 +51,19 @@ func SavePersona(c *gin.Context) {
 		return
 	}
 	//存入人格
-	personaSavePath := filepath.Join(basePath, "persona.txt")
+	//character/10001
+	personaFileName := fmt.Sprintf("%s.txt", req.RoleId)
+	personaSavePath := filepath.Join(basePath, personaFileName)
 	if err := os.WriteFile(personaSavePath, []byte(req.Persona), 0644); err != nil {
 		c.JSON(500, gin.H{"msg": "保存文件失败"})
 		return
 	}
 	//更新Character中的内容
 	characterPath := "character/characters.json"
-	var characters []model.Character
+	type CharacterWrapper struct {
+		Characters []model.Character `json:"characters"`
+	}
+	var wrapper CharacterWrapper
 	f, err := os.ReadFile(characterPath)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{
@@ -66,7 +71,7 @@ func SavePersona(c *gin.Context) {
 		})
 		return
 	}
-	if err = json.Unmarshal(f, &characters); err != nil {
+	if err = json.Unmarshal(f, &wrapper); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{
 			"msg": "Unmarshal Characters Error:" + err.Error(),
 		})
@@ -80,45 +85,24 @@ func SavePersona(c *gin.Context) {
 		return
 	}
 	found := false
-	for i := range characters {
-		if characters[i].ID == roleInt {
+	for i := range wrapper.Characters {
+		if wrapper.Characters[i].ID == roleInt {
 			found = true
-			characters[i].UserName = req.Name
-			characters[i].AvatarUrl = req.AvatarUrl
+			wrapper.Characters[i].UserName = req.Name
+			wrapper.Characters[i].AvatarUrl = req.AvatarUrl
 			break
 		}
 	}
-	//判断是否是新角色
 	if !found {
-		//character/persona.txt
-		personaPath := filepath.Join(basePath, ".txt")
-		file, err := os.OpenFile(personaPath, os.O_RDWR|os.O_CREATE|os.O_TRUNC, 0666)
-		if err != nil {
-			// 这里的错误通常是 basePath 文件夹不存在导致的
-			log.Printf("无法创建文件: %v", err)
-			c.JSON(http.StatusInternalServerError, gin.H{
-				"error": err.Error(),
-			})
-			return
-		}
-		defer file.Close()
-		_, err = file.WriteString(req.Persona)
-		if err != nil {
-			log.Printf("写入失败: %v", err)
-			c.JSON(http.StatusInternalServerError, gin.H{
-				"error": err.Error(),
-			})
-			return
-		}
 		//memory
-		//character/10001-memory-one2one.json
-		memoryPath := fmt.Sprintf("character/%d-memory-one2one.json", req.RoleId)
+		//character/10001/10001-memory-one2one.json
+		memoryPath := filepath.Join(basePath, fmt.Sprintf("%s-memory-one2one.json", req.RoleId))
+		statePath := filepath.Join(basePath, fmt.Sprintf("%s-state-one2one.json", req.RoleId))
 		if err := os.WriteFile(memoryPath, []byte("[]"), 0666); err != nil {
 			log.Printf("Memory 创建失败: %v", err)
 			c.JSON(500, gin.H{"error": err.Error()})
 			return
 		}
-		statePath := fmt.Sprintf("character/%d-memory-one2one.json", req.RoleId)
 		if err := os.WriteFile(statePath, []byte("{}"), 0666); err != nil {
 			log.Printf("State 创建失败: %v", err)
 			c.JSON(500, gin.H{"error": err.Error()})
@@ -129,11 +113,11 @@ func SavePersona(c *gin.Context) {
 			ID:        roleInt,
 			UserName:  req.Name,
 			AvatarUrl: req.AvatarUrl,
-			Persona:   personaPath,
+			Persona:   personaFileName,
 		}
-		characters = append(characters, newChar)
+		wrapper.Characters = append(wrapper.Characters, newChar)
 	}
-	newCharacters, err := json.MarshalIndent(characters, "", " ")
+	newCharacters, err := json.MarshalIndent(wrapper, "", " ")
 	if err != nil {
 		c.JSON(500, gin.H{"msg": "序列化配置失败"})
 		return

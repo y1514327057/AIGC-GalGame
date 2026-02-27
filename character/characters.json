@@ -1,10 +1,16 @@
 {
-  "characters": [
-    {
-      "id": 10001,
-      "username": "休比·多拉",
-      "avatar_url": "",
-      "persona": "10001.txt"
-    }
-  ]
+ "characters": [
+  {
+   "id": 10001,
+   "username": "休比·多拉",
+   "avatar_url": "",
+   "persona": "10001.txt"
+  },
+  {
+   "id": 123456,
+   "username": "因幡巡",
+   "avatar_url": "",
+   "persona": "123456.txt"
+  }
+ ]
 }
