@@ -5,6 +5,7 @@ import (
 	"AICHAT/config"
 	"AICHAT/model"
 	"AICHAT/ollama"
+	"AICHAT/rustcgo/storage"
 	"AICHAT/utils"
 	"context"
 	"encoding/json"
@@ -12,6 +13,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -226,6 +228,7 @@ func GetChatResponse(ctx context.Context, req model.WSRequest) (model.WSResponse
 	return wsResp, nil
 }
 
+// 优化---->RUST重写存储,长记忆存储+向量存储
 func UpdateMemoryAndState(charID int, userMsg string, aiRawMsg string, chatType string) error {
 	start := strings.Index(aiRawMsg, "{")
 	end := strings.LastIndex(aiRawMsg, "}")
@@ -325,9 +328,24 @@ func ProcessHistoryAsyncV2(oldestBatch []model.MemoryMessage, charId int, charTy
 		return
 	}
 	//先存入长期记忆中
-	if err := utils.AppendToFullHistory(charId, charType, oldestBatch); err != nil {
-		log.Printf("[Summary] 原始历史同步失败 (AIID: %d): %v", charId, err)
+
+	//Go Version Storage
+	//if err := utils.AppendToFullHistory(charId, charType, oldestBatch); err != nil {
+	//	log.Printf("[Summary] 原始历史同步失败 (AIID: %d): %v", charId, err)
+	//}
+
+	//RUST Version Storage
+	fullpath := fmt.Sprintf("fullmemory/%d/%d-full.bin", charId, charId)
+	dir := filepath.Dir(fullpath)
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		log.Printf("[Critical] 无法创建存储目录: %v | 路径: %s", err, dir)
 	}
+	if err := storage.SaveBatchChats(fullpath, oldestBatch); err != nil {
+		log.Printf("[StorageError] AI历史持久化失败 | 路径: %s | 错误: %v", fullpath, err)
+	} else {
+		log.Printf("SUCCESS: 已同步 %d 条记录至二进制库", len(oldestBatch))
+	}
+
 	//获取总结
 	var summary string
 	var errsummary error
@@ -347,10 +365,10 @@ func ProcessHistoryAsyncV2(oldestBatch []model.MemoryMessage, charId int, charTy
 	}
 	start := oldestBatch[0].TimeStamp
 	end := oldestBatch[len(oldestBatch)-1].TimeStamp
+	//RUST && GO
 	if err := ollama.SaveSummaryToVectorDB(charId, summary, start, end, charType); err != nil {
 		log.Printf("[Summary] 向量化存储失败: %v", err)
 	}
-	log.Println("[Summary] 向量化存储成功!!")
 }
 
 func ProcessHistoryAsync(h []model.MemoryMessage, aiId int, chatType string) {

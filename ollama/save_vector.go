@@ -2,10 +2,12 @@ package ollama
 
 import (
 	"AICHAT/model"
+	"AICHAT/rustcgo/storage"
 	"encoding/json"
 	"fmt"
 	"log"
 	"os"
+	"path/filepath"
 )
 
 func SaveSummaryToVectorDB(aiId int, summaryText string, startTime int64, endTime int64, chatType string) error {
@@ -25,12 +27,22 @@ func SaveSummaryToVectorDB(aiId int, summaryText string, startTime int64, endTim
 	}
 	vm.Vector = vector
 	//保存到向量库||本地
-	if err = saveToLocal(vm); err != nil {
+	//Go version
+	if err = SaveToLocal(vm); err != nil {
 		return fmt.Errorf("向量化保存失败:%v", err)
+	}
+	//Rust version
+	path := fmt.Sprintf("vectorDB/%d/%d-vec.bin", aiId, aiId)
+	dir := filepath.Dir(path)
+	if err = os.MkdirAll(dir, 0755); err != nil {
+		return fmt.Errorf("make Dir Failed:%v,%v", dir, err)
+	}
+	if err = storage.SaveVecChat(path, vm); err != nil {
+		return fmt.Errorf("向量化保存失败:%v,%v", path, err)
 	}
 	return nil
 }
-func saveToLocal(vm model.VectorMemory) error {
+func SaveToLocal(vm model.VectorMemory) error {
 	baseDir := "./vectorDB"
 	subDir := fmt.Sprintf("%s/%d", baseDir, vm.AiId)
 	if err := os.MkdirAll(subDir, 0755); err != nil {
