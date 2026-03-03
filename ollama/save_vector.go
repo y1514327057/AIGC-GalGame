@@ -5,7 +5,6 @@ import (
 	"AICHAT/rustcgo/storage"
 	"encoding/json"
 	"fmt"
-	"log"
 	"os"
 	"path/filepath"
 )
@@ -59,10 +58,10 @@ func SaveToLocal(vm model.VectorMemory) error {
 	if err != nil {
 		return fmt.Errorf("序列化失败: %v", err)
 	}
-	n, err := f.WriteString(string(jsonData) + "\n")
+	_, err = f.WriteString(string(jsonData) + "\n")
 	if err != nil {
 		return fmt.Errorf("写入文件失败: %v", err)
 	}
-	log.Printf(" [Memory] AiId:%d 记忆存储成功, 写入 %d 字节", vm.AiId, n)
+	//log.Printf(" [Memory] AiId:%d 记忆存储成功, 写入 %d 字节", vm.AiId, n)
 	return nil
 }

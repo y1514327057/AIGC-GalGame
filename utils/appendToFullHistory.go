@@ -55,10 +55,10 @@ func AppendToFullHistory(aiId int, chatType string, history []model.MemoryMessag
 		return fmt.Errorf("无法打开或创建历史文件: %v", err)
 	}
 	defer f.Close()
-	n, err := f.Write(payload)
+	_, err = f.Write(payload)
 	if err != nil {
 		return fmt.Errorf("write failed: %v", err)
 	}
-	log.Printf("写入文件成功,共%d个字节", n)
+	//log.Printf("写入文件成功,共%d个字节", n)
 	return nil
 }

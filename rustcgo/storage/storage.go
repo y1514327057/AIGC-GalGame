@@ -35,7 +35,9 @@ func SaveBatchChats(path string, goMsgs []model.MemoryMessage) error {
 	if count == 0 {
 		return nil
 	}
+	//构建C风格的车头
 	cHeaders := make([]C.ChatRecordHeader, count)
+	//构建C风格的车厢
 	content := make([]string, count)
 	for i, msg := range goMsgs {
 		// "user" -> 0, "assistant" -> 1
@@ -64,6 +66,7 @@ func SaveBatchChats(path string, goMsgs []model.MemoryMessage) error {
 }
 
 // 转换类型、管理 C 内存、调用函数
+// CGO调用
 func batchSaveFull(path string, headers []C.ChatRecordHeader, content []string) error {
 	count := len(headers)
 	if count == 0 {
@@ -74,12 +77,30 @@ func batchSaveFull(path string, headers []C.ChatRecordHeader, content []string) 
 	defer C.free(unsafe.Pointer(cPath))
 
 	//准备字符串数组
-	cStrs := make([]*C.char, count)
+	//cStrs := make([]*C.char, count)
+	//for i, s := range content {
+	//	cptr := C.CString(s)
+	//	cStrs[i] = cptr
+	//	defer C.free(unsafe.Pointer(cptr))
+	//}
+	//手动分配指针数组
+	//专门用来探测指针类型**在当前系统下的字节宽度
+	ptrSize := unsafe.Sizeof((*C.char)(nil))
+	cPtrArray := C.malloc(C.size_t(uintptr(count) * ptrSize))
+	defer C.free(cPtrArray)
+	//C内存转换成Go课操作的指针数组
+	cStrs := (*[1 << 28]*C.char)(cPtrArray)[:count:count]
+	//创建CString
+	//TODO 还有可优化的方案 零拷贝
 	for i, s := range content {
 		cptr := C.CString(s)
 		cStrs[i] = cptr
-		defer C.free(unsafe.Pointer(cptr))
 	}
+	defer func() {
+		for _, ptr := range cStrs {
+			C.free(unsafe.Pointer(ptr))
+		}
+	}()
 	//FFI
 	ret := C.append_full_batch(cPath, &headers[0], &cStrs[0], C.size_t(count))
 	if ret != 0 {
@@ -95,18 +116,24 @@ func SaveVecChat(path string, vm model.VectorMemory) error {
 	header.end_time = C.int64_t(vm.EndTime)
 	header.summary_len = C.uint32_t(len(vm.Summary))
 	//填充向量
-	for i := 0; i < 1024 && i < len(vm.Vector); i++ {
-		header.vector[i] = C.float(vm.Vector[i])
+	//for i := 0; i < 1024 && i < len(vm.Vector); i++ {
+	//	header.vector[i] = C.float(vm.Vector[i])
+	//}
+	//内存拷贝替代循环赋值
+	cVecSlice := (*[1024]C.float)(unsafe.Pointer(&header.vector))[:]
+	//vm.Vector是1024
+	for i := 0; i < len(vm.Vector) && i < 1024; i++ {
+		cVecSlice[i] = C.float(vm.Vector[i])
 	}
-	return saveVector(path, header, vm.Summary)
+	return saveVector(path, &header, vm.Summary)
 }
-func saveVector(path string, head C.VectorHeader, summary string) error {
+func saveVector(path string, head *C.VectorHeader, summary string) error {
 	cPath := C.CString(path)
 	defer C.free(unsafe.Pointer(cPath))
 
 	cSummary := C.CString(summary)
 	defer C.free(unsafe.Pointer(cSummary))
-	ret := C.append_vec(cPath, &head, cSummary)
+	ret := C.append_vec(cPath, head, cSummary)
 	if ret != 0 {
 		return fmt.Errorf("rust save vector error: %d", ret)
 	}

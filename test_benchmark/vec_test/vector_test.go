@@ -1,4 +1,4 @@
-package test_benchmark
+package vec_test
 
 import (
 	v1 "AICHAT/rustcgo/v1"

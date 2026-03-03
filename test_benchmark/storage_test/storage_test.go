@@ -1,6 +1,7 @@
-package test_benchmark
+package storage_test
 
 import (
+	"AICHAT/character"
 	"AICHAT/model"
 	"AICHAT/ollama"
 	"AICHAT/rustcgo/storage"
@@ -43,6 +44,10 @@ func prepareVecMockData() model.VectorMemory {
 
 // FullMemory
 func BenchmarkFullMemory_Go(b *testing.B) {
+	if character.Characters == nil {
+		character.Characters = make(map[int]*model.Character)
+	}
+	character.Characters[1001] = &model.Character{ID: 1001}
 	msgs := prepareFullMockData()
 	aiId := 1001
 	chatType := "one2one"
@@ -70,6 +75,7 @@ func BenchmarkVector_Go_JSONL(b *testing.B) {
 		_ = ollama.SaveToLocal(vm)
 	}
 }
+
 func BenchmarkVector_Rust_Binary(b *testing.B) {
 	vm := prepareVecMockData()
 	path := "./bench_vec_rust.bin"

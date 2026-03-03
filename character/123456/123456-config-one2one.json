@@ -1,0 +1,26 @@
+{
+ "backgrounds": [
+  {
+   "id": "classroom_day",
+   "title": "教室-白天"
+  },
+  {
+   "id": "classroom_dusk",
+   "title": "教室-黄昏"
+  },
+  {
+   "id": "classroom_night",
+   "title": "教室-晚上"
+  }
+ ],
+ "sprites": [
+  {
+   "id": "happy",
+   "title": "高兴"
+  },
+  {
+   "id": "sad",
+   "title": "难过"
+  }
+ ]
+}
