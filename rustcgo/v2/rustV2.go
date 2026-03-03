@@ -1,7 +1,7 @@
 package v2
 
 /*
-#cgo LDFLAGS: -L../../lib -lschwi_logic_v2
+#cgo LDFLAGS: -L../.. -lschwi_logic_v2
 #include <stddef.h>
 
 void cosine_scalar_v2(float* q, size_t dim, float* t, size_t num, float* r);

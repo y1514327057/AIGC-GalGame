@@ -1,14 +1,14 @@
 package storage
 
 /*
-#cgo LDFLAGS: -L../../lib -lstorage_engine
+#cgo LDFLAGS: -L../.. -lstorage_engine
 #include<stdint.h>
 #include<stdlib.h>
 #include<stddef.h>
 
 typedef struct{
-	uint8_t role;		 //0:user,1:assistant
-	uint8_t msg_type; 	 //0:one2one,1:story,2:group
+	uint8_t role;
+	uint8_t msg_type;
 	int64_t timestamp;
 	uint32_t content_len;
 }ChatRecordHeader;
@@ -30,6 +30,8 @@ import (
 	"unsafe"
 )
 
+// uint8_t msg_type---->0:one2one,1:story,2:group
+// uint8_t role------>0:user,1:assistant
 func SaveBatchChats(path string, goMsgs []model.MemoryMessage) error {
 	count := len(goMsgs)
 	if count == 0 {
