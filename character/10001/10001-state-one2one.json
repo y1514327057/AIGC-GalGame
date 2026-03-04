@@ -7,16 +7,16 @@
   "curtime": {
    "year": 2026,
    "month": 3,
-   "day": 3,
-   "hour": 15,
-   "minute": 55,
-   "weekday": "星期二"
+   "day": 4,
+   "hour": 18,
+   "minute": 35,
+   "weekday": "星期三"
   }
  },
  "physical": {
-  "emotion": "平静",
+  "emotion": "困惑",
   "outfit": "黑色睡裙、丝带",
-  "pose": "坐在床上",
+  "pose": "坐在床边",
   "body": "正常"
  }
 }

@@ -198,11 +198,51 @@ func LoadHistory(path string, searchTime int64, limit int) ([]model.MemoryMessag
 	//转换数据
 	jsonData := C.GoBytes(unsafe.Pointer(buf), C.int(actualLen))
 	//解析
-	var results []model.MemoryMessage
-	if err := json.Unmarshal(jsonData, &results); err != nil {
+	type rustHistoryItem struct {
+		Role      uint8  `json:"role"`
+		MsgType   uint8  `json:"msg_type"`
+		Timestamp int64  `json:"timestamp"`
+		Content   string `json:"content"`
+	}
+	var tmp []rustHistoryItem
+	if err := json.Unmarshal(jsonData, &tmp); err != nil {
 		return nil, fmt.Errorf("解析历史记录 JSON 失败: %v, 原始数据: %s", err, string(jsonData))
 	}
+	//再转成memoryMessage
+	// 预分配容量，避免扩容
+	results := make([]model.MemoryMessage, 0, len(tmp))
+	for _, item := range tmp {
+		results = append(results, model.MemoryMessage{
+			Role:      roleToString(item.Role),
+			Content:   item.Content,
+			TimeStamp: item.Timestamp,
+			Type:      msgTypeToString(item.MsgType),
+		})
+	}
 	return results, nil
+}
+func roleToString(r uint8) string {
+	switch r {
+	case 0:
+		return "user"
+	case 1:
+		return "assistant"
+	default:
+		return "unknown"
+	}
+}
+
+func msgTypeToString(t uint8) string {
+	switch t {
+	case 0:
+		return "one2one"
+	case 1:
+		return "story"
+	case 2:
+		return "group"
+	default:
+		return "unknown"
+	}
 }
 
 // 向量搜索

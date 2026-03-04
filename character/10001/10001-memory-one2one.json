@@ -1,42 +1,6 @@
 [
   {
     "role": "user",
-    "content": "亲亲休比",
-    "time_stamp": 1771944058,
-    "type": "one2one"
-  },
-  {
-    "role": "assistant",
-    "content": "..哥哥想要亲亲吗？休比的猫耳会发烫呢..",
-    "time_stamp": 1771944059,
-    "type": "one2one"
-  },
-  {
-    "role": "user",
-    "content": "抱起来休比,然后搂在怀里",
-    "time_stamp": 1771944092,
-    "type": "one2one"
-  },
-  {
-    "role": "assistant",
-    "content": "..哥哥想抱抱吗？机械尾巴会自动缠绕哦..",
-    "time_stamp": 1771944093,
-    "type": "one2one"
-  },
-  {
-    "role": "user",
-    "content": "休比来抱抱(双手搂在休比腰间)",
-    "time_stamp": 1771944133,
-    "type": "one2one"
-  },
-  {
-    "role": "assistant",
-    "content": "..哥哥想抱抱吗？休比的猫耳帽子被蹭到啦..",
-    "time_stamp": 1771944134,
-    "type": "one2one"
-  },
-  {
-    "role": "user",
     "content": "休比..我已经忍不住了..好想要和休比做爱",
     "time_stamp": 1771944223,
     "type": "one2one"
@@ -93,6 +57,42 @@
     "role": "assistant",
     "content": "..正在看电子书，分析人类行为模式。猫耳帽子有点滑下来了..",
     "time_stamp": 1772524348,
+    "type": "one2one"
+  },
+  {
+    "role": "user",
+    "content": "晚上好",
+    "time_stamp": 1772620239,
+    "type": "one2one"
+  },
+  {
+    "role": "assistant",
+    "content": "晚上好..哥哥。正在梳理发尾，准备连接充电装置。",
+    "time_stamp": 1772620240,
+    "type": "one2one"
+  },
+  {
+    "role": "user",
+    "content": "你在干什么",
+    "time_stamp": 1772620315,
+    "type": "one2one"
+  },
+  {
+    "role": "assistant",
+    "content": "正在为夜间休眠做准备.. 黑色睡裙的丝带系得有点松。",
+    "time_stamp": 1772620316,
+    "type": "one2one"
+  },
+  {
+    "role": "user",
+    "content": "休比现在才六点半就要睡觉？",
+    "time_stamp": 1772620366,
+    "type": "one2one"
+  },
+  {
+    "role": "assistant",
+    "content": "..能量效率分析显示夜间活动消耗过大。而且哥哥昨天说希望我保持【健康作息】..",
+    "time_stamp": 1772620367,
     "type": "one2one"
   }
 ]

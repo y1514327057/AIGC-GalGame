@@ -45,7 +45,7 @@ func BenchmarkCosineCalculation(b *testing.B) {
 	b.Run("Rust-V2-Base", func(b *testing.B) {
 		b.ResetTimer()
 		for i := 0; i < b.N; i++ {
-			_ = bridge.CallScalarV2(query, targets, dim)
+			_ = bridge.CallSIMDV2(query, targets, dim)
 		}
 	})
 	b.Run("Rust-V2-BaseSIMD", func(b *testing.B) {
