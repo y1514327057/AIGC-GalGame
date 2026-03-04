@@ -1,8 +1,7 @@
 package vec_test
 
 import (
-	v1 "AICHAT/rustcgo/v1"
-	v2 "AICHAT/rustcgo/v2"
+	"AICHAT/rustcgo/bridge"
 	"AICHAT/utils"
 	"math/rand"
 	"testing"
@@ -31,28 +30,28 @@ func BenchmarkCosineCalculation(b *testing.B) {
 			}
 		}
 	})
-	b.Run("Rust-V1-Base", func(b *testing.B) {
-		b.ResetTimer()
-		for i := 0; i < b.N; i++ {
-			_ = v1.CallScalarV1(query, targets, dim)
-		}
-	})
-	b.Run("Rust-V1-BaseSIMD", func(b *testing.B) {
-		b.ResetTimer()
-		for i := 0; i < b.N; i++ {
-			_ = v1.CallSIMDV1(query, targets, dim)
-		}
-	})
+	// b.Run("Rust-V1-Base", func(b *testing.B) {
+	// 	b.ResetTimer()
+	// 	for i := 0; i < b.N; i++ {
+	// 		_ = v1.CallScalarV1(query, targets, dim)
+	// 	}
+	// })
+	// b.Run("Rust-V1-BaseSIMD", func(b *testing.B) {
+	// 	b.ResetTimer()
+	// 	for i := 0; i < b.N; i++ {
+	// 		_ = v1.CallSIMDV1(query, targets, dim)
+	// 	}
+	// })
 	b.Run("Rust-V2-Base", func(b *testing.B) {
 		b.ResetTimer()
 		for i := 0; i < b.N; i++ {
-			_ = v2.CallScalarV2(query, targets, dim)
+			_ = bridge.CallScalarV2(query, targets, dim)
 		}
 	})
 	b.Run("Rust-V2-BaseSIMD", func(b *testing.B) {
 		b.ResetTimer()
 		for i := 0; i < b.N; i++ {
-			_ = v2.CallSIMDV2(query, targets, dim)
+			_ = bridge.CallSIMDV2(query, targets, dim)
 		}
 	})
 }

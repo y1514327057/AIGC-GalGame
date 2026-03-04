@@ -4,7 +4,7 @@ import (
 	"AICHAT/character"
 	"AICHAT/model"
 	"AICHAT/ollama"
-	"AICHAT/rustcgo/storage"
+	"AICHAT/rustcgo/bridge"
 	"AICHAT/utils"
 	"os"
 	"testing"
@@ -62,7 +62,7 @@ func BenchmarkFullMemory_Rust(b *testing.B) {
 	defer os.Remove(path)
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		_ = storage.SaveBatchChats(path, msgs)
+		_ = bridge.SaveBatchChats(path, msgs)
 	}
 }
 
@@ -82,6 +82,6 @@ func BenchmarkVector_Rust_Binary(b *testing.B) {
 	defer os.Remove(path)
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		_ = storage.SaveVecChat(path, vm)
+		_ = bridge.SaveVecChat(path, vm)
 	}
 }

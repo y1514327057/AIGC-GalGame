@@ -2,7 +2,7 @@ package ollama
 
 import (
 	"AICHAT/model"
-	"AICHAT/rustcgo/storage"
+	"AICHAT/rustcgo/bridge"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -36,7 +36,7 @@ func SaveSummaryToVectorDB(aiId int, summaryText string, startTime int64, endTim
 	if err = os.MkdirAll(dir, 0755); err != nil {
 		return fmt.Errorf("make Dir Failed:%v,%v", dir, err)
 	}
-	if err = storage.SaveVecChat(path, vm); err != nil {
+	if err = bridge.SaveVecChat(path, vm); err != nil {
 		return fmt.Errorf("向量化保存失败:%v,%v", path, err)
 	}
 	return nil

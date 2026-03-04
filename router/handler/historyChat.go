@@ -3,9 +3,11 @@ package handler
 import (
 	"AICHAT/character"
 	"AICHAT/model"
+	"AICHAT/rustcgo/bridge"
 	"bufio"
 	"encoding/json"
 	"fmt"
+	"log"
 	"net/http"
 	"os"
 	"time"
@@ -52,8 +54,18 @@ func GetHistoryChat(c *gin.Context) {
 		activeOldestTime = activeMsgs[0].TimeStamp
 	}
 	var filtered []model.MemoryMessage
+	//如果比热记忆还要早
+	coldpath := fmt.Sprintf("fullmemory/%d/%d-full.bin", char.ID, char.ID)
 	if searchTime <= activeOldestTime || len(activeMsgs) == 0 {
-		filtered, hasmore = ReadFromColdMemory(char.ID, req.Type, searchTime, limit)
+		//RUST调用读取
+		coldMemory, err := bridge.LoadHistory(coldpath, searchTime, 20)
+		if err != nil {
+			log.Printf("Rust 读取冷记忆失败: %v", err)
+		}
+		filtered = coldMemory
+		hasmore = len(filtered) >= limit
+		//GO端实现的
+		//filtered, hasmore = ReadFromColdMemory(char.ID, req.Type, searchTime, limit)
 	} else {
 		//先从热数据找
 		for i := len(activeMsgs) - 1; i >= 0; i-- {
@@ -66,11 +78,18 @@ func GetHistoryChat(c *gin.Context) {
 				break
 			}
 		}
-
+		//不够从冷记忆找
+		//TODO Rust重写
 		if len(filtered) < limit {
-			coldMsgs, moreMsg := ReadFromColdMemory(char.ID, req.Type, activeOldestTime, limit-len(filtered))
-			filtered = append(filtered, coldMsgs...)
-			hasmore = moreMsg
+			//coldMsgs, moreMsg := ReadFromColdMemory(char.ID, req.Type, activeOldestTime, limit-len(filtered))
+			//filtered = append(filtered, coldMsgs...)
+			//hasmore = moreMsg
+			needed := limit - len(filtered)
+			coldMemory, err := bridge.LoadHistory(coldpath, activeOldestTime, needed)
+			if err == nil {
+				filtered = append(filtered, coldMemory...)
+				hasmore = len(coldMemory) >= needed
+			}
 		}
 	}
 	// 3. 统一反转顺序并返回

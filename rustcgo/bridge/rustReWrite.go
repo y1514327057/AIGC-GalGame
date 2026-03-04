@@ -1,10 +1,10 @@
-package storage
+package bridge
 
 /*
-#cgo LDFLAGS: -L../.. -lstorage_engine
+#cgo LDFLAGS: -L../.. -lsearchrust
+#include <stddef.h>
 #include<stdint.h>
 #include<stdlib.h>
-#include<stddef.h>
 
 typedef struct{
 	uint8_t role;
@@ -12,6 +12,7 @@ typedef struct{
 	int64_t timestamp;
 	uint32_t content_len;
 }ChatRecordHeader;
+
 typedef struct{
 	int32_t ai_id;
 	int64_t  start_time;
@@ -20,18 +21,55 @@ typedef struct{
 	float vector[1024];
 }VectorHeader;
 
+//余弦计算
+//void cosine_scalar_v2(float* q, size_t dim, float* t, size_t num, float* r);
+void cosine_simd_candidate_v2(float* q, size_t dim, float* t, size_t num, float* r);
+//冷记忆追加
 int32_t append_full_batch(const char* path,ChatRecordHeader*headers,const char**content,size_t count);
-int32_t append_vec(const char* path,VectorHeader *header,const char*summay);
+//向量记忆
+int32_t append_vec(const char* path,VectorHeader *header,const char*summary);
+//冷记忆搜索
+int32_t load_history_ffi(const char *path,int64_t search_time,size_t limit,char *res_buf,size_t max_len);
+//向量搜索
+float search_vector_in_file(const char *path,const float*query_ptr,size_t dim,float threshold,char *res_buf,size_t	max_len);
 */
 import "C"
+
 import (
 	"AICHAT/model"
+	"encoding/json"
 	"fmt"
 	"unsafe"
 )
 
-// uint8_t msg_type---->0:one2one,1:story,2:group
-// uint8_t role------>0:user,1:assistant
+// RUSTFLAGS="-C target-cpu=native" cargo build --release
+// Go 封装：调用基础版
+//func CallScalarV2(query []float32, targets []float32, dim int) []float32 {
+//	num := len(targets) / dim
+//	results := make([]float32, num)
+//	C.cosine_scalar_v2(
+//		(*C.float)(&query[0]),
+//		C.size_t(dim),
+//		(*C.float)(&targets[0]),
+//		C.size_t(num),
+//		(*C.float)(&results[0]),
+//	)
+//	return results
+//}
+
+// Go 封装：调用迭代器优化版
+func CallSIMDV2(query []float32, targets []float32, dim int) []float32 {
+	num := len(targets) / dim
+	results := make([]float32, num)
+	C.cosine_simd_candidate_v2(
+		(*C.float)(&query[0]),
+		C.size_t(dim),
+		(*C.float)(&targets[0]),
+		C.size_t(num),
+		(*C.float)(&results[0]),
+	)
+	return results
+}
 func SaveBatchChats(path string, goMsgs []model.MemoryMessage) error {
 	count := len(goMsgs)
 	if count == 0 {
@@ -140,4 +178,56 @@ func saveVector(path string, head *C.VectorHeader, summary string) error {
 		return fmt.Errorf("rust save vector error: %d", ret)
 	}
 	return nil
+}
+
+// 冷记忆搜索
+func LoadHistory(path string, searchTime int64, limit int) ([]model.MemoryMessage, error) {
+	cPath := C.CString(path)
+	defer C.free(unsafe.Pointer(cPath))
+	//申请缓冲区 用于记录
+	maxLen := 256 * 1024
+	buf := (*C.char)(C.malloc(C.size_t(maxLen)))
+	defer C.free(unsafe.Pointer(buf))
+	//FFI
+	actualLen := C.load_history_ffi(
+		cPath, C.int64_t(searchTime), C.size_t(limit), buf, C.size_t(maxLen))
+	if actualLen < 0 {
+		return nil, fmt.Errorf("rust load_history failed:%d", actualLen)
+	}
+	//拿到了buf
+	//转换数据
+	jsonData := C.GoBytes(unsafe.Pointer(buf), C.int(actualLen))
+	//解析
+	var results []model.MemoryMessage
+	if err := json.Unmarshal(jsonData, &results); err != nil {
+		return nil, fmt.Errorf("解析历史记录 JSON 失败: %v, 原始数据: %s", err, string(jsonData))
+	}
+	return results, nil
+}
+
+// 向量搜索
+func SearchVec(path string, queryVec []float32, threshold float32) (float32, string) {
+	if len(queryVec) != 1024 {
+		return -1.0, "维度错误"
+	}
+	cPath := C.CString(path)
+	defer C.free(unsafe.Pointer(cPath))
+	//申请缓冲区
+	maxLen := 4096
+	buf := (*C.char)(C.malloc(C.size_t(maxLen)))
+	defer C.free(unsafe.Pointer(buf))
+	//FFI
+	score := C.search_vector_in_file(
+		cPath,
+		(*C.float)(&queryVec[0]),
+		C.size_t(len(queryVec)),
+		C.float(threshold),
+		buf,
+		C.size_t(maxLen),
+	)
+	if float32(score) < 0 {
+		return float32(score), ""
+	}
+	summary := C.GoString(buf)
+	return float32(score), summary
 }

@@ -5,7 +5,7 @@ import (
 	"AICHAT/config"
 	"AICHAT/model"
 	"AICHAT/ollama"
-	"AICHAT/rustcgo/storage"
+	"AICHAT/rustcgo/bridge"
 	"AICHAT/utils"
 	"context"
 	"encoding/json"
@@ -144,12 +144,16 @@ func GetChatResponse(ctx context.Context, req model.WSRequest) (model.WSResponse
 	log.Printf("向量搜索中...")
 	queryVec, err := ollama.GetEmbedding(userMsg)
 	if err == nil {
-		//向量搜索
-		summary, score := utils.SelectFromVector(charID, req.Type, queryVec)
-		if summary != "" {
-			log.Printf("检索到相关记忆 (Score: %.2f): %s", score, summary)
-			longPrompt = fmt.Sprintf("【你之前的记忆片段】：%s", summary)
-		}
+		//Go本地向量搜索
+		//summary, score := utils.SelectFromVector(charID, req.Type, queryVec)
+		//if summary != "" {
+		//	log.Printf("检索到相关记忆 (Score: %.2f): %s", score, summary)
+		//	longPrompt = fmt.Sprintf("【你之前的记忆片段】：%s", summary)
+		//}
+		//RUST向量搜索
+		vecPath := fmt.Sprintf("vectorDB/%d/%d-vec.bin", charID, charID)
+		//阈值可设置
+		bridge.SearchVec(vecPath, queryVec, 0.6)
 	}
 	if len(queryVec) == 0 {
 		log.Printf("未找到相关历史记忆||历史向量为空")
@@ -340,7 +344,7 @@ func ProcessHistoryAsyncV2(oldestBatch []model.MemoryMessage, charId int, charTy
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		log.Printf("[Critical] 无法创建存储目录: %v | 路径: %s", err, dir)
 	}
-	if err := storage.SaveBatchChats(fullpath, oldestBatch); err != nil {
+	if err := bridge.SaveBatchChats(fullpath, oldestBatch); err != nil {
 		log.Printf("[StorageError] AI历史持久化失败 | 路径: %s | 错误: %v", fullpath, err)
 	} else {
 		log.Printf("SUCCESS: 已同步 %d 条记录至二进制库", len(oldestBatch))
