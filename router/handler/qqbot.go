@@ -64,7 +64,7 @@ func HandleQQMessage(c *gin.Context) {
 				}
 				ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 				defer cancel()
-				resp, err := llm.GetChatResponse(ctx, req)
+				resp, err := llm.GetChatResponse(ctx, req, SendChan)
 				if err != nil {
 					fmt.Println("LLM调用失败:", err)
 					return

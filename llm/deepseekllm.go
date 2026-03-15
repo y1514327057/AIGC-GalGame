@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"os"
 	"path/filepath"
@@ -91,7 +92,7 @@ type MemoryEngine struct {
 // 最前部： 放置长期记忆总结（作为背景知识）。
 // 中间部： 放置聊天历史（限制在最近 15-20 条）。
 // 最后部（UserMsg 之前）： 再次强调性格核心和当前状态。
-func GetChatResponse(ctx context.Context, req model.WSRequest) (model.WSResponse, error) {
+func GetChatResponse(ctx context.Context, req model.WSRequest, sendChan chan<- model.WSResponse) (model.WSResponse, error) {
 	client := GetLLMClient()
 	charID := req.AiId
 	userMsg := req.Content
@@ -203,33 +204,120 @@ func GetChatResponse(ctx context.Context, req model.WSRequest) (model.WSResponse
 		Content: userMsg,
 	})
 	//发送会话
-	resp, err := client.client.CreateChatCompletion(
-		ctx,
-		openai.ChatCompletionRequest{
-			Model:    instance.modelName,
-			Messages: messages,
-			Stream:   false,
-			ResponseFormat: &openai.ChatCompletionResponseFormat{
-				Type: openai.ChatCompletionResponseFormatTypeJSONObject,
-			},
-		},
-	)
+	//TODO为了进行音视频处理，改成流式
+	//流式传输
+	stream, err := client.client.CreateChatCompletionStream(ctx, openai.ChatCompletionRequest{
+		Model:    instance.modelName,
+		Messages: messages,
+		Stream:   true,
+	})
+	//进行错误恢复机制处理
 	if err != nil {
-		return model.WSResponse{}, err
+		return model.WSResponse{}, fmt.Errorf("create stream failed:%w", err)
 	}
-	//这里aiContent就是string类型
-	aiContent := resp.Choices[0].Message.Content
-	//更新记忆&状态
-	if err := UpdateMemoryAndState(charID, userMsg, aiContent, chatType); err != nil {
-		fmt.Printf("警告: 数据更新失败: %v\n", err)
+
+	defer stream.Close()
+	//整体内容
+	var fullContent strings.Builder
+	//暂存区
+	var segementBuffer strings.Builder
+	for {
+		//读取流stream
+		response, err := stream.Recv()
+		if err != nil {
+			//EOF错
+			if errors.Is(err, io.EOF) {
+				finalData := model.WSResponse{
+					UserId:  req.UserId,
+					AiId:    req.AiId,
+					IsFinal: true,
+				}
+				if segementBuffer.Len() > 0 {
+					//构建最后的数据
+					finalData.Content = segementBuffer.String()
+				} else {
+					finalData.Content = ""
+				}
+				sendToCpp(sendChan, finalData, ctx)
+				break
+			}
+			//Ctx取消
+			if errors.Is(err, context.Canceled) {
+				log.Println("stream canceled")
+				return model.WSResponse{}, err
+			}
+			//其他错误
+			log.Printf("stream recv error: %v", err)
+			return model.WSResponse{}, err
+		}
+		//
+		if len(response.Choices) == 0 {
+			log.Printf("Not Catch Any Response via llm")
+			continue
+		}
+		chunk := response.Choices[0].Delta.Content
+		if chunk == "" {
+			continue
+		}
+		fullContent.WriteString(chunk)
+		segementBuffer.WriteString(chunk)
+		//判断是否有标点符号
+		if strings.ContainsAny(chunk, "，。！？；?!\n") {
+			data := model.WSResponse{
+				UserId:  req.UserId,
+				AiId:    req.AiId,
+				Content: segementBuffer.String(),
+				IsFinal: false,
+			}
+			sendToCpp(sendChan, data, ctx)
+			segementBuffer.Reset()
+		}
 	}
+
+	//完整传输
+	//resp, err := client.client.CreateChatCompletion(
+	//	ctx,
+	//	openai.ChatCompletionRequest{
+	//		Model:    instance.modelName,
+	//		Messages: messages,
+	//		Stream:   false,
+	//		ResponseFormat: &openai.ChatCompletionResponseFormat{
+	//			Type: openai.ChatCompletionResponseFormatTypeJSONObject,
+	//		},
+	//	},
+	//)
+	//if err != nil {
+	//	return model.WSResponse{}, err
+	//}
+	////这里aiContent就是string类型
+	//aiContent := resp.Choices[0].Message.Content
+	////更新记忆&状态
+	//if err := UpdateMemoryAndState(charID, userMsg, aiContent, chatType); err != nil {
+	//	fmt.Printf("警告: 数据更新失败: %v\n", err)
+	//}
+	//流式更新记忆&状态
+	fullContentStr := fullContent.String()
+	if err := UpdateMemoryAndState(charID, userMsg, fullContentStr, chatType); err != nil {
+		log.Printf("Warning,Update Memory Failed")
+	}
+
 	//构建WSResponse
 	wsResp := model.WSResponse{
 		UserId:  0,
 		AiId:    charID,
-		Content: aiContent,
+		Content: fullContentStr,
 	}
 	return wsResp, nil
+}
+func sendToCpp(ch chan<- model.WSResponse, data model.WSResponse, ctx context.Context) {
+	select {
+	case ch <- data:
+	case <-ctx.Done():
+		log.Println("Ctx was Canceleb By SomeReason")
+	default:
+		//TODO对于没有进入的消息，进行重试||保存
+		log.Println("SendChan full,Drop Message")
+	}
 }
 
 // 优化---->RUST重写存储,长记忆存储+向量存储

@@ -12,4 +12,7 @@ type WSResponse struct {
 	AiId    int    `json:"ai_id"`
 	Content string `json:"content"`
 	Error   string `json:"error,omitempty"`
+	//判断是否要输出
+	//对于断句等
+	IsFinal bool `json:"is_final"`
 }

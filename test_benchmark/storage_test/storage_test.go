@@ -14,9 +14,9 @@ import (
 
 func prepareFullMockData() []model.MemoryMessage {
 	//15是存储的数据量
-	count := 15
+	count := 5000
 	msgs := make([]model.MemoryMessage, count)
-	for i := 0; i < 15; i++ {
+	for i := 0; i < count; i++ {
 		msgs[i] = model.MemoryMessage{
 			Role:      "user",
 			Content:   "你好，这是一条用于测试存储性能的消息内容。我们要测试二进制和JSON的区别。",

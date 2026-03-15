@@ -47,7 +47,7 @@ func HandleWebSocket(c *gin.Context) {
 
 		//LLM处理消息
 		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-		resp, err := llm.GetChatResponse(ctx, req)
+		resp, err := llm.GetChatResponse(ctx, req, SendChan)
 		cancel()
 		if err != nil {
 			errResp := model.WSResponse{
